@@ -148,10 +148,11 @@ private fun Key(item: Shortcut, size: Dp, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         val named = item.name.isNotBlank()
+        val icon = shownIcon(item.icon, on)
         val art = Modifier.padding(bottom = if (named) size * 0.12f else 0.dp)
         when {
-            on -> Glyph(item.icon, item.name, onColor(color), art.size(size * 0.5f))
-            item.system -> Glyph(item.icon, item.name, color, art.size(size * 0.5f))
+            on -> Glyph(icon, item.name, onColor(color), art.size(size * 0.5f))
+            item.system -> Glyph(icon, item.name, color, art.size(size * 0.5f))
             else -> Box(
                 art.size(size * if (named) 0.6f else 0.74f).clip(RoundedCornerShape(size * 0.16f)).background(color),
                 contentAlignment = Alignment.Center,
@@ -210,11 +211,12 @@ fun ShortcutTile(state: ShortcutState, modifier: Modifier) {
 @Composable
 private fun Mini(item: Shortcut, size: Dp) {
     val color = shortcutColor(item.color)
+    val icon = shownIcon(item.icon, item.toggle == Toggle.On)
     if (item.system && item.toggle != Toggle.On) {
         Glyph(item.icon, item.name, color, Modifier.size(size))
     } else {
         Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(color), contentAlignment = Alignment.Center) {
-            Glyph(item.icon, item.name, if (item.toggle == Toggle.On) onColor(color) else Color.White, Modifier.size(size * 0.62f))
+            Glyph(icon, item.name, if (item.toggle == Toggle.On) onColor(color) else Color.White, Modifier.size(size * 0.62f))
         }
     }
 }

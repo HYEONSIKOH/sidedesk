@@ -6,6 +6,12 @@ let glyphNames: Set<String> = [
     "music", "volume", "dnd", "lock", "file", "star", "bolt",
 ]
 
+/// 소리 끈 스피커(고를 수 있는 그림은 아니고, 소리 버튼이 꺼진 상태일 때만 그린다).
+let mutedGlyph = "volume-off"
+
+/// 칸에 그릴 그림. 소리 버튼이 켜짐(소리 꺼짐)이면 X 가 붙은 스피커로 바꾼다.
+func shownIcon(_ icon: String, on: Bool) -> String { on && icon == "volume" ? mutedGlyph : icon }
+
 /// 색 이름표의 실제 색. 안드로이드 `shortcutColor` 와 같다. 모르면 회색
 func shortcutColor(_ name: String) -> Color {
     switch name {
@@ -55,7 +61,7 @@ struct Glyph: View {
     let color: Color
 
     var body: some View {
-        if glyphNames.contains(icon) {
+        if glyphNames.contains(icon) || icon == mutedGlyph {
             Canvas { context, size in
                 Glyphs.draw(icon, color: color, in: &context, size: size)
             }
@@ -157,6 +163,10 @@ enum Glyphs {
             line([(0.16, 0.4), (0.3, 0.4), (0.48, 0.24), (0.48, 0.76), (0.3, 0.6), (0.16, 0.6)], close: true)
             arc(0.48, 0.36, 0.2, 0.28, start: -45, sweep: 90)
             arc(0.46, 0.24, 0.36, 0.52, start: -50, sweep: 100)
+        case mutedGlyph:
+            line([(0.16, 0.4), (0.3, 0.4), (0.48, 0.24), (0.48, 0.76), (0.3, 0.6), (0.16, 0.6)], close: true)
+            line([(0.62, 0.4), (0.82, 0.6)])
+            line([(0.82, 0.4), (0.62, 0.6)])
         case "dnd":
             context.stroke(crescent(center: p(0.5, 0.5), radius: m * 0.3), with: ink, style: style)
         case "lock":

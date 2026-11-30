@@ -95,9 +95,9 @@ private struct Key: View {
             ZStack(alignment: .bottom) {
                 Group {
                     if on {
-                        Glyph(icon: item.icon, fallback: item.name, color: onColor(item.color)).frame(width: size * 0.5, height: size * 0.5)
+                        Glyph(icon: shownIcon(item.icon, on: on), fallback: item.name, color: onColor(item.color)).frame(width: size * 0.5, height: size * 0.5)
                     } else if item.system {
-                        Glyph(icon: item.icon, fallback: item.name, color: color).frame(width: size * 0.5, height: size * 0.5)
+                        Glyph(icon: shownIcon(item.icon, on: on), fallback: item.name, color: color).frame(width: size * 0.5, height: size * 0.5)
                     } else {
                         let box = size * (named ? 0.6 : 0.74)
                         Glyph(icon: item.icon, fallback: item.name, color: .white)
@@ -182,7 +182,7 @@ private struct Mini: View {
         if item.system, item.toggle != .on {
             Glyph(icon: item.icon, fallback: item.name, color: color).frame(width: size, height: size)
         } else {
-            Glyph(icon: item.icon, fallback: item.name, color: item.toggle == .on ? onColor(item.color) : .white)
+            Glyph(icon: shownIcon(item.icon, on: item.toggle == .on), fallback: item.name, color: item.toggle == .on ? onColor(item.color) : .white)
                 .frame(width: size * 0.62, height: size * 0.62)
                 .frame(width: size, height: size)
                 .background(RoundedRectangle(cornerRadius: size * 0.22).fill(color))

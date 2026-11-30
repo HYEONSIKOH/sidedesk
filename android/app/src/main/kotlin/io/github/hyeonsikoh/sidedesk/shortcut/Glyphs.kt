@@ -31,6 +31,12 @@ val GLYPHS = setOf(
     "music", "volume", "dnd", "lock", "file", "star", "bolt",
 )
 
+/** 소리 끈 스피커(고를 수 있는 그림은 아니고, 소리 버튼이 꺼진 상태일 때만 그린다). */
+const val MUTED = "volume-off"
+
+/** 칸에 그릴 그림. 소리 버튼이 켜짐(소리 꺼짐)이면 X 가 붙은 스피커로 바꾼다. */
+fun shownIcon(icon: String, on: Boolean): String = if (on && icon == "volume") MUTED else icon
+
 /** 색 이름표의 실제 색. screens 넷째 그림에서 뽑았다. 모르면 gray */
 fun shortcutColor(name: String): Color = when (name) {
     "slate" -> Color(0xFF4F7090)
@@ -48,7 +54,7 @@ fun shortcutColor(name: String): Color = when (name) {
 /** 단축키 그림. 선으로만 그린다. 모르는 이름표는 이름 첫 글자다. */
 @Composable
 fun Glyph(icon: String, fallback: String, color: Color, modifier: Modifier) {
-    if (icon !in GLYPHS) {
+    if (icon !in GLYPHS && icon != MUTED) {
         BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
             Text(
                 fallback.take(1).ifEmpty { "?" },
@@ -135,6 +141,11 @@ private fun DrawScope.draw(icon: String, color: Color, line: Stroke) {
             path(color, line, 0.16f to 0.4f, 0.3f to 0.4f, 0.48f to 0.24f, 0.48f to 0.76f, 0.3f to 0.6f, 0.16f to 0.6f, close = true)
             drawArc(color, -45f, 90f, false, p(0.48f, 0.36f), Size(size.width * 0.2f, size.height * 0.28f), style = line)
             drawArc(color, -50f, 100f, false, p(0.46f, 0.24f), Size(size.width * 0.36f, size.height * 0.52f), style = line)
+        }
+        MUTED -> {
+            path(color, line, 0.16f to 0.4f, 0.3f to 0.4f, 0.48f to 0.24f, 0.48f to 0.76f, 0.3f to 0.6f, 0.16f to 0.6f, close = true)
+            path(color, line, 0.62f to 0.4f, 0.82f to 0.6f)
+            path(color, line, 0.82f to 0.4f, 0.62f to 0.6f)
         }
         "dnd" -> {
             val r = size.minDimension * 0.3f
