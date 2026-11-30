@@ -11,7 +11,11 @@ export PATH
 # RUSTFLAGS 가 있으면 cargo 가 아래 대상별 RUSTFLAGS(16KB 정렬)를 버린다.
 unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
 . scripts/release-env.sh
-sidedesk_remap "$root"
+# 디버그는 이 컴퓨터에서만 쓰므로 경로에 빈칸이 있으면(외장 디스크 등) 경로 지우기만 건너뛴다.
+if ! sidedesk_remap "$root"; then
+    [ "$profile" = release ] && exit 1
+    SIDEDESK_REMAP= SIDEDESK_CMAP=
+fi
 
 ndk="${ANDROID_NDK_HOME:-${ANDROID_HOME:-$HOME/Library/Android/sdk}/ndk/27.2.12479018}"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android29-clang"

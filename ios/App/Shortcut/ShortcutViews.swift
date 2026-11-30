@@ -95,9 +95,9 @@ private struct Key: View {
             ZStack(alignment: .bottom) {
                 Group {
                     if on {
-                        Glyph(icon: item.icon, fallback: item.name, color: onColor(item.color)).frame(width: size * 0.5, height: size * 0.5)
+                        Glyph(icon: shownIcon(item.icon, on: on), fallback: item.name, color: onColor(item.color)).frame(width: size * 0.5, height: size * 0.5)
                     } else if item.system {
-                        Glyph(icon: item.icon, fallback: item.name, color: color).frame(width: size * 0.5, height: size * 0.5)
+                        Glyph(icon: shownIcon(item.icon, on: on), fallback: item.name, color: color).frame(width: size * 0.5, height: size * 0.5)
                     } else {
                         let box = size * (named ? 0.6 : 0.74)
                         Glyph(icon: item.icon, fallback: item.name, color: .white)
@@ -144,17 +144,22 @@ struct ShortcutTile: View {
             let first = Array((shortcuts.items ?? []).prefix(4))
             Group {
                 if first.isEmpty {
-                    Text("단축키").font(.system(size: 14)).foregroundStyle(palette.ink).lineLimit(1)
+                    Text("단축키").font(.system(size: 16, weight: .medium)).foregroundStyle(palette.ink).lineLimit(1)
                 } else {
-                    let row = proxy.size.width >= 4 * 26 + 3 * 6
-                    let icon = min(28, row ? (proxy.size.width - 18) / 4 : min((proxy.size.width - 6) / 2, (proxy.size.height - 6) / 2))
+                    // 한 줄(폭이 높이의 1.6배 이상)이면 넷을 30 으로, 아니면 2×2 를 36(폭의 32% 까지), 낮으면 28.
+                    let row = proxy.size.width >= proxy.size.height * 1.6
+                    let low = proxy.size.height <= 92 && !row
+                    // 칸이 기준보다 넓으면 그림도 같은 비율로 키운다.
+                    let scale = MiniSize.scale(width: proxy.size.width, height: proxy.size.height)
+                    let icon: Double = row ? 30 * scale : low ? 28 * scale : min(36 * scale, proxy.size.width * 0.4, proxy.size.height * 0.4)
+                    let gap: Double = (row ? 8 : low ? 7 : 10) * scale
                     Group {
                         if row {
-                            HStack(spacing: 6) { ForEach(first) { Mini(item: $0, size: icon) } }
+                            HStack(spacing: gap) { ForEach(first) { Mini(item: $0, size: icon) } }
                         } else {
-                            VStack(spacing: 6) {
+                            VStack(spacing: gap) {
                                 ForEach(stride(from: 0, to: first.count, by: 2).map { $0 }, id: \.self) { start in
-                                    HStack(spacing: 6) { ForEach(first[start ..< min(start + 2, first.count)]) { Mini(item: $0, size: icon) } }
+                                    HStack(spacing: low ? 12 : gap) { ForEach(first[start ..< min(start + 2, first.count)]) { Mini(item: $0, size: icon) } }
                                 }
                             }
                         }
@@ -164,7 +169,8 @@ struct ShortcutTile: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .padding(8)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 20).fill(palette.side))
     }
 }
@@ -178,7 +184,7 @@ private struct Mini: View {
         if item.system, item.toggle != .on {
             Glyph(icon: item.icon, fallback: item.name, color: color).frame(width: size, height: size)
         } else {
-            Glyph(icon: item.icon, fallback: item.name, color: item.toggle == .on ? onColor(item.color) : .white)
+            Glyph(icon: shownIcon(item.icon, on: item.toggle == .on), fallback: item.name, color: item.toggle == .on ? onColor(item.color) : .white)
                 .frame(width: size * 0.62, height: size * 0.62)
                 .frame(width: size, height: size)
                 .background(RoundedRectangle(cornerRadius: size * 0.22).fill(color))

@@ -10,6 +10,8 @@ mod launch;
 mod meter;
 mod music;
 mod name;
+mod nowplaying;
+mod place;
 mod process;
 mod runner;
 
@@ -20,4 +22,6 @@ pub use launch::MacLauncher;
 pub use meter::MacMeter;
 pub use music::{MacPlayer, MacSpeaker};
 pub use name::MacName;
+pub use nowplaying::NowPlaying;
+pub use place::MacPlace;
 pub use process::MacProcesses;

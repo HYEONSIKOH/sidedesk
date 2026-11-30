@@ -38,6 +38,8 @@ func wavePhase(_ value: Float?) -> Double {
 struct WaveShape: Shape {
     var level: Double
     var phase: Double
+    /// 가로로 긴 칸이면 왼쪽에서 오른쪽으로 찬다.
+    var sideways = false
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(level, phase) }
@@ -52,6 +54,19 @@ struct WaveShape: Shape {
         guard level > 0 else { return path }
         let top = rect.height * (1 - level)
         let amp = 4.0
+        if sideways {
+            let edge = rect.width * level
+            path.move(to: .zero)
+            var y = 0.0
+            while y <= rect.height {
+                path.addLine(to: CGPoint(x: edge + amp * sin(y / rect.height * 2 * .pi + phase), y: y))
+                y += 4
+            }
+            path.addLine(to: CGPoint(x: edge + amp * sin(2 * .pi + phase), y: rect.height))
+            path.addLine(to: CGPoint(x: 0, y: rect.height))
+            path.closeSubpath()
+            return path
+        }
         path.move(to: CGPoint(x: 0, y: rect.height))
         var x = 0.0
         while x <= rect.width {
@@ -68,11 +83,12 @@ struct WaveShape: Shape {
 /// 성능 칸과 CPU 작은 칸의 물결
 struct Liquid: View {
     let value: Float?
+    var sideways = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         let level = Double(min(max(value.flatMap { $0.isFinite ? $0 : nil } ?? 0, 0), 100)) / 100
-        WaveShape(level: level, phase: wavePhase(value.flatMap { $0.isFinite ? $0 : nil }))
+        WaveShape(level: level, phase: wavePhase(value.flatMap { $0.isFinite ? $0 : nil }), sideways: sideways)
             .fill(palette.liquid)
             .animation(.easeOut(duration: 0.6), value: level)
     }

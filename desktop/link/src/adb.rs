@@ -8,6 +8,9 @@ const SERVER: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 5037
 const SOCKET: &str = "localabstract:sidedesk";
 const CONNECT: Duration = Duration::from_secs(1);
 const TRANSFER: Duration = Duration::from_secs(2);
+/// 설치는 APK 를 다 보내고 폰이 검사, 설치할 때까지 기다린다.
+const INSTALL: Duration = Duration::from_secs(120);
+const APP: &str = "io.github.hyeonsikoh.sidedesk/.MainActivity";
 /// 연결 위에서 한 번 읽을 때 기다리는 시간. 그 사이에 보낼 것과 시간을 따진다.
 const POLL: Duration = Duration::from_millis(250);
 
@@ -53,6 +56,50 @@ impl AdbLinks {
         stream.set_read_timeout(read).map_err(broken)?;
         stream.set_write_timeout(Some(TRANSFER)).map_err(broken)?;
         Ok(stream)
+    }
+}
+
+impl AdbLinks {
+    /// 이 기기에 APK 를 깔고(있으면 덮어씀) 앱을 연다. 폰의 `cmd package install` 이 받아서 깐다.
+    pub fn install(&self, id: &str, apk: &[u8]) -> Result<(), PortError> {
+        let mut stream = self.open(Some(INSTALL))?;
+        stream.set_write_timeout(Some(INSTALL)).map_err(broken)?;
+        request(&mut stream, &format!("host:transport:{id}"))?;
+        request(
+            &mut stream,
+            &format!("exec:cmd package install -r -S {}", apk.len()),
+        )?;
+        stream.write_all(apk).map_err(broken)?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).map_err(broken)?;
+        let answer = answer.trim();
+        if !answer.contains("Success") {
+            return Err(PortError::new(if answer.is_empty() {
+                "설치하지 못함".to_owned()
+            } else {
+                format!("설치하지 못함: {answer}")
+            }));
+        }
+        // 연 앱이 바로 컴퓨터를 기다린다. 열지 못해도 설치는 된 것이다.
+        let _ = self.shell(id, &format!("exec:am start -n {APP}"));
+        Ok(())
+    }
+
+    /// 폰 앱이 깔려 있는지(`pm path` 가 경로를 내면 있음)
+    pub fn has_app(&self, id: &str) -> Result<bool, PortError> {
+        let package = APP.split('/').next().unwrap_or(APP);
+        Ok(self
+            .shell(id, &format!("exec:pm path {package}"))?
+            .contains("package:"))
+    }
+
+    fn shell(&self, id: &str, command: &str) -> Result<String, PortError> {
+        let mut stream = self.open(Some(TRANSFER))?;
+        request(&mut stream, &format!("host:transport:{id}"))?;
+        request(&mut stream, command)?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).map_err(broken)?;
+        Ok(answer)
     }
 }
 
@@ -206,6 +253,51 @@ mod tests {
             (asked, got)
         });
         (AdbLinks { server }, handle)
+    }
+
+    #[test]
+    fn installs_the_apk_by_streaming_it() {
+        let (links, server) = adb(&["OKAY", "OKAY"], "Success\n");
+        // 서버가 설치 답을 보내고 끊는 것처럼, 받은 뒤 닫히기 전에 앱 열기는 새 접속이라 실패해도 된다.
+        let result = links.install("a", b"APKDATA");
+        let (asked, sent) = server.join().unwrap();
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(
+            asked,
+            ["host:transport:a", "exec:cmd package install -r -S 7"]
+        );
+        assert_eq!(sent, b"APKDATA");
+    }
+
+    #[test]
+    fn knows_whether_the_app_is_there() {
+        let (links, server) = adb(&["OKAY", "OKAY"], "package:/data/app/base.apk\n");
+        assert!(links.has_app("a").unwrap());
+        assert_eq!(
+            server.join().unwrap().0,
+            [
+                "host:transport:a",
+                "exec:pm path io.github.hyeonsikoh.sidedesk"
+            ]
+        );
+        let (links, server) = adb(&["OKAY", "OKAY"], "");
+        assert!(!links.has_app("a").unwrap());
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_refused_install_says_why() {
+        let (links, server) = adb(
+            &["OKAY", "OKAY"],
+            "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]\n",
+        );
+        let error = links.install("a", b"APK").unwrap_err();
+        assert!(
+            error.0.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE"),
+            "{}",
+            error.0
+        );
+        server.join().unwrap();
     }
 
     #[test]

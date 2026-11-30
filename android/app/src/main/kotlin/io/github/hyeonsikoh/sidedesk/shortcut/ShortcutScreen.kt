@@ -1,5 +1,7 @@
 package io.github.hyeonsikoh.sidedesk.shortcut
 
+import io.github.hyeonsikoh.sidedesk.ui.MiniSize
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.animateFloatAsState
 import io.github.hyeonsikoh.sidedesk.ui.Track
 import androidx.compose.foundation.background
@@ -147,10 +149,11 @@ private fun Key(item: Shortcut, size: Dp, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         val named = item.name.isNotBlank()
+        val icon = shownIcon(item.icon, on)
         val art = Modifier.padding(bottom = if (named) size * 0.12f else 0.dp)
         when {
-            on -> Glyph(item.icon, item.name, onColor(color), art.size(size * 0.5f))
-            item.system -> Glyph(item.icon, item.name, color, art.size(size * 0.5f))
+            on -> Glyph(icon, item.name, onColor(color), art.size(size * 0.5f))
+            item.system -> Glyph(icon, item.name, color, art.size(size * 0.5f))
             else -> Box(
                 art.size(size * if (named) 0.6f else 0.74f).clip(RoundedCornerShape(size * 0.16f)).background(color),
                 contentAlignment = Alignment.Center,
@@ -179,20 +182,29 @@ fun onColor(background: Color): Color = if (background.luminance() > 0.4f) Color
 @Composable
 fun ShortcutTile(state: ShortcutState, modifier: Modifier) {
     Track("keys-tile")
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(20.dp)).background(Palette.side).padding(8.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(20.dp)).background(Palette.side).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
         val first = state.items.orEmpty().take(4)
         if (first.isEmpty()) {
-            Text("단축키", color = Palette.ink, fontSize = fit(14.dp), maxLines = 1)
+            Text("단축키", color = Palette.ink, fontSize = fit(16.dp), fontWeight = FontWeight.Medium, maxLines = 1)
             return@BoxWithConstraints
         }
-        val row = maxWidth.value >= 4 * 26f + 3 * 6f
-        val icon = min(28f, if (row) (maxWidth.value - 18f) / 4 else min((maxWidth.value - 6f) / 2, (maxHeight.value - 6f) / 2)).dp
+        // 한 줄(폭이 높이의 1.6배 이상)이면 넷을 30 으로, 아니면 2×2 를 36(폭의 32% 까지), 낮으면 28.
+        val row = maxWidth >= maxHeight * 1.6f
+        val low = maxHeight <= 92.dp && !row
+        // 칸이 기준보다 넓으면 그림도 같은 비율로 키운다(안쪽 여백을 더해 칸 전체로 잰다).
+        val scale = MiniSize.scaleOf(maxWidth.value + 28f, maxHeight.value + 24f)
+        val icon = when {
+            row -> 30.dp * scale
+            low -> 28.dp * scale
+            else -> minOf(36.dp * scale, maxWidth * 0.4f, maxHeight * 0.4f)
+        }
+        val gap = (if (row) 8.dp else if (low) 7.dp else 10.dp) * scale
         Box(Modifier.alpha(if (state.dimmed) DIM else 1f)) {
             if (row) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { first.forEach { Mini(it, icon) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) { first.forEach { Mini(it, icon) } }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    first.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { pair.forEach { Mini(it, icon) } } }
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    first.chunked(2).forEach { pair -> Row(horizontalArrangement = Arrangement.spacedBy(if (low) 12.dp else gap)) { pair.forEach { Mini(it, icon) } } }
                 }
             }
         }
@@ -202,11 +214,12 @@ fun ShortcutTile(state: ShortcutState, modifier: Modifier) {
 @Composable
 private fun Mini(item: Shortcut, size: Dp) {
     val color = shortcutColor(item.color)
+    val icon = shownIcon(item.icon, item.toggle == Toggle.On)
     if (item.system && item.toggle != Toggle.On) {
         Glyph(item.icon, item.name, color, Modifier.size(size))
     } else {
         Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(color), contentAlignment = Alignment.Center) {
-            Glyph(item.icon, item.name, if (item.toggle == Toggle.On) onColor(color) else Color.White, Modifier.size(size * 0.62f))
+            Glyph(icon, item.name, if (item.toggle == Toggle.On) onColor(color) else Color.White, Modifier.size(size * 0.62f))
         }
     }
 }
