@@ -19,13 +19,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import kotlin.math.sqrt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/** 작은 칸의 모양. 글자 크기는 칸 크기가 아니라 이 셋으로만 바뀐다. */
+/** 작은 칸의 모양. 글자는 기준 크기에 칸 넓이 비율(`scale`)을 곱한다. */
 data class MiniSize(
     /** 폭이 높이의 1.6배 이상: 한 줄로 놓는다 */
     val wide: Boolean,
@@ -33,11 +36,15 @@ data class MiniSize(
     val narrow: Boolean,
     /** 높이 92 이하이고 한 줄이 아님 */
     val low: Boolean,
+    /** 칸이 기준 칸(바형 폰의 작은 칸)보다 넓은 만큼 글자를 키운다. 1~1.6 */
+    val scale: Float = 1f,
 ) {
     /** 큰 숫자 */
-    val num: Int get() = if (narrow) 27 else 30
+    val num: Float get() = (if (narrow) 27 else 30) * scale
     /** 이름 */
-    val name: Int get() = if (narrow) 15 else 16
+    val name: Float get() = (if (narrow) 15 else 16) * scale
+    val label: Float get() = LABEL * scale
+    val unit: Float get() = UNIT * scale
 
     companion object {
         /** 이름(16), 라벨(14), 단위(15), AI 글자(22) */
@@ -45,13 +52,23 @@ data class MiniSize(
         const val UNIT = 15
         const val MARK = 22
 
+        /** 기준 칸 넓이의 제곱근(바형 폰 가로의 작은 칸 약 137x120) */
+        private const val BASE = 128f
+
+        fun scaleOf(width: Float, height: Float): Float =
+            (sqrt(maxOf(width, 0f) * maxOf(height, 0f)) / BASE).coerceIn(1f, 1.6f)
+
         fun of(width: Float, height: Float) = MiniSize(
             wide = width >= height * 1.6f,
             narrow = width <= 130f,
             low = height <= 92f && width < height * 1.6f,
+            scale = scaleOf(width, height),
         )
     }
 }
+
+/** 지금 작은 칸의 글자 배율. 라벨처럼 크기를 받지 않는 글자가 읽는다. */
+val LocalMiniScale = compositionLocalOf { 1f }
 
 /**
  * 작은 칸 틀. 첫째는 위 왼쪽, 둘째는 아래 왼쪽(위아래로 벌림). 한 줄이면 양 끝으로 벌린다.
@@ -68,6 +85,7 @@ fun MiniTile(
     BoxWithConstraints(modifier.clip(RoundedCornerShape(20.dp)).background(background)) {
         val size = MiniSize.of(maxWidth.value, maxHeight.value)
         behind()
+        CompositionLocalProvider(LocalMiniScale provides size.scale) {
         val padding = when {
             size.low -> PaddingValues(horizontal = 11.dp, vertical = 9.dp)
             size.narrow -> PaddingValues(horizontal = 12.dp, vertical = 11.dp)
@@ -93,6 +111,7 @@ fun MiniTile(
                 second(size)
             }
         }
+        }
     }
 }
 
@@ -102,7 +121,7 @@ fun MiniNum(text: String, unit: String?, size: MiniSize, color: Color = Palette.
     Text(
         buildAnnotatedString {
             append(text)
-            if (unit != null) withStyle(SpanStyle(fontSize = fit(MiniSize.UNIT.dp))) { append(unit) }
+            if (unit != null) withStyle(SpanStyle(fontSize = fit(size.unit.dp))) { append(unit) }
         },
         color = color,
         fontSize = fit(size.num.dp),
@@ -117,7 +136,7 @@ fun MiniNum(text: String, unit: String?, size: MiniSize, color: Color = Palette.
 /** 작은 칸의 흐린 라벨(14) */
 @Composable
 fun MiniLabel(text: String) {
-    Text(text, color = Palette.muted, fontSize = fit(MiniSize.LABEL.dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, color = Palette.muted, fontSize = fit((MiniSize.LABEL * LocalMiniScale.current).dp), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** 작은 칸의 이름(16, 좁으면 15). 낮은 칸은 한 줄, 아니면 두 줄까지 */

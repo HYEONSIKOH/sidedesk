@@ -20,7 +20,9 @@ class SideLayoutTest {
         assertEquals(2, side.columns)
         assertEquals(890f * 0.15f * 2 + 10f, side.width, 0.01f)
         assertEquals(2, sideLayout(1600f, 900f).columns)
-        assertEquals(1, sideLayout(1500f, 900f).columns)
+        // 접는 폰 겉화면(760x481, 1.58)도 두 줄
+        assertEquals(2, sideLayout(760f, 481f).columns)
+        assertEquals(1, sideLayout(1400f, 950f).columns)
     }
 
     @Test fun `두 줄에서 홀수면 첫 칸 혼자`() {

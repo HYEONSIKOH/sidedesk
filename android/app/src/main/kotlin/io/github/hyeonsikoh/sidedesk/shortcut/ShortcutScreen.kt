@@ -1,5 +1,6 @@
 package io.github.hyeonsikoh.sidedesk.shortcut
 
+import io.github.hyeonsikoh.sidedesk.ui.MiniSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.animateFloatAsState
 import io.github.hyeonsikoh.sidedesk.ui.Track
@@ -190,12 +191,14 @@ fun ShortcutTile(state: ShortcutState, modifier: Modifier) {
         // 한 줄(폭이 높이의 1.6배 이상)이면 넷을 30 으로, 아니면 2×2 를 36(폭의 32% 까지), 낮으면 28.
         val row = maxWidth >= maxHeight * 1.6f
         val low = maxHeight <= 92.dp && !row
+        // 칸이 기준보다 넓으면 그림도 같은 비율로 키운다(안쪽 여백을 더해 칸 전체로 잰다).
+        val scale = MiniSize.scaleOf(maxWidth.value + 28f, maxHeight.value + 24f)
         val icon = when {
-            row -> 30.dp
-            low -> 28.dp
-            else -> minOf(36.dp, maxWidth * 0.32f)
+            row -> 30.dp * scale
+            low -> 28.dp * scale
+            else -> minOf(36.dp * scale, maxWidth * 0.4f, maxHeight * 0.4f)
         }
-        val gap = if (row) 8.dp else if (low) 7.dp else 10.dp
+        val gap = (if (row) 8.dp else if (low) 7.dp else 10.dp) * scale
         Box(Modifier.alpha(if (state.dimmed) DIM else 1f)) {
             if (row) {
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) { first.forEach { Mini(it, icon) } }

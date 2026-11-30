@@ -320,7 +320,7 @@ struct MusicTile: View {
         if music.hasTrack, let now = music.now {
             ZStack(alignment: .bottom) {
                 MiniTile { size in
-                    PlayButton(playing: music.playing, enabled: !music.dimmed && now.canPlay, diameter: size.low ? 30 : 36, action: music.playPause, filled: false)
+                    PlayButton(playing: music.playing, enabled: !music.dimmed && now.canPlay, diameter: (size.low ? 30 : 36) * size.scale, action: music.playPause, filled: false)
                 } second: { size in
                     MiniName(text: now.title, size: size).padding(.bottom, size.wide ? 0 : 6)
                 }

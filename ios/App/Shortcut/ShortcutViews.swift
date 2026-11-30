@@ -149,8 +149,10 @@ struct ShortcutTile: View {
                     // 한 줄(폭이 높이의 1.6배 이상)이면 넷을 30 으로, 아니면 2×2 를 36(폭의 32% 까지), 낮으면 28.
                     let row = proxy.size.width >= proxy.size.height * 1.6
                     let low = proxy.size.height <= 92 && !row
-                    let icon: Double = row ? 30 : low ? 28 : min(36, proxy.size.width * 0.32)
-                    let gap: Double = row ? 8 : low ? 7 : 10
+                    // 칸이 기준보다 넓으면 그림도 같은 비율로 키운다.
+                    let scale = MiniSize.scale(width: proxy.size.width, height: proxy.size.height)
+                    let icon: Double = row ? 30 * scale : low ? 28 * scale : min(36 * scale, proxy.size.width * 0.4, proxy.size.height * 0.4)
+                    let gap: Double = (row ? 8 : low ? 7 : 10) * scale
                     Group {
                         if row {
                             HStack(spacing: gap) { ForEach(first) { Mini(item: $0, size: icon) } }

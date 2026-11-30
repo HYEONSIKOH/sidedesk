@@ -302,8 +302,8 @@ struct AiTile: View {
                     AlertCard(alert: alert).id(alert.id)
                 } else {
                     let count = ai.busy.map(String.init) ?? "-"
-                    MiniTile(background: .clear) { _ in
-                        Text("AI").font(.system(size: MiniSize.mark, weight: .medium)).tracking(-0.44).foregroundStyle(palette.ink)
+                    MiniTile(background: .clear) { size in
+                        Text("AI").font(.system(size: size.mark, weight: .medium)).tracking(-0.44).foregroundStyle(palette.ink)
                     } second: { size in
                         HStack(alignment: .lastTextBaseline, spacing: 6) {
                             MiniNum(text: count, size: size)

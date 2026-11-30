@@ -416,16 +416,26 @@ private struct PerfTile: View {
     let memory: Float?
 
     var body: some View {
-        HStack(spacing: 2) {
-            half("CPU", cpu)
-            half("메모리", memory)
+        // 반쪽이 라벨보다 좁아지면(칸 폭 160 미만) 위아래로 놓는다.
+        GeometryReader { proxy in
+            if proxy.size.width < 160 {
+                VStack(spacing: 2) {
+                    half("CPU", cpu, sideways: true)
+                    half("메모리", memory, sideways: true)
+                }
+            } else {
+                HStack(spacing: 2) {
+                    half("CPU", cpu)
+                    half("메모리", memory)
+                }
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 20))
     }
 
-    private func half(_ label: String, _ value: Float?) -> some View {
+    private func half(_ label: String, _ value: Float?, sideways: Bool = false) -> some View {
         MiniTile(background: nil) {
-            Liquid(value: value)
+            Liquid(value: value, sideways: sideways)
         } first: { _ in
             MiniLabel(text: label)
         } second: { size in
@@ -473,9 +483,9 @@ func tileRows(_ small: [Screen]) -> [[Screen]] {
     return stride(from: 0, to: small.count, by: 3).map { Array(small[$0 ..< min($0 + 3, small.count)]) }
 }
 
-/// 가로 화면의 옆 줄. 폭이 높이의 1.75배를 넘으면 두 줄(한 줄 폭 15%, 최소 106), 아니면 한 줄(폭 20%, 140~196).
+/// 가로 화면의 옆 줄. 폭이 높이의 1.5배를 넘으면 두 줄(한 줄 폭 15%, 최소 106), 아니면 한 줄(폭 20%, 140~196).
 func sideLayout(width: CGFloat, height: CGFloat) -> (columns: Int, width: CGFloat) {
-    if width > height * 1.75 { return (2, max(106, width * 0.15) * 2 + 10) }
+    if width > height * 1.5 { return (2, max(106, width * 0.15) * 2 + 10) }
     return (1, min(196, max(140, width * 0.2)))
 }
 

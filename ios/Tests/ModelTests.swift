@@ -403,7 +403,8 @@ struct SmallRulesTests {
         #expect(bar.columns == 2)
         #expect(abs(bar.width - (890 * 0.15 * 2 + 10)) < 0.01, "긴 화면은 두 줄")
         #expect(sideLayout(width: 1600, height: 900).columns == 2, "16:9 는 두 줄")
-        #expect(sideLayout(width: 1500, height: 900).columns == 1)
+        #expect(sideLayout(width: 760, height: 481).columns == 2, "접는 폰 겉화면도 두 줄")
+        #expect(sideLayout(width: 1400, height: 950).columns == 1)
     }
 
     @Test func deviceModelNames() {

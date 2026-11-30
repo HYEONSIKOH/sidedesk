@@ -216,9 +216,9 @@ private fun Content(state: DeskState, clock: ClockPart, ai: AiPart, shortcuts: S
 /** 가로 화면의 옆 줄. columns 줄 수, width 폭(dp). */
 internal data class Side(val columns: Int, val width: Float)
 
-/** 폭이 높이의 1.75배를 넘으면 두 줄(한 줄 폭 15%, 최소 106), 아니면 한 줄(폭 20%, 140~196). */
+/** 폭이 높이의 1.5배를 넘으면 두 줄(한 줄 폭 15%, 최소 106), 아니면 한 줄(폭 20%, 140~196). */
 internal fun sideLayout(width: Float, height: Float): Side =
-    if (width > height * 1.75f) Side(2, maxOf(106f, width * 0.15f) * 2 + 10f) else Side(1, (width * 0.2f).coerceIn(140f, 196f))
+    if (width > height * 1.5f) Side(2, maxOf(106f, width * 0.15f) * 2 + 10f) else Side(1, (width * 0.2f).coerceIn(140f, 196f))
 
 /** 옆 줄을 줄 단위로 나눈다. 두 줄이고 칸 수가 홀수면 첫 칸은 혼자 한 줄. */
 internal fun <T> sideRows(small: List<T>, columns: Int): List<List<T>> {
@@ -389,7 +389,8 @@ private fun Gauge(label: String, value: Float?, modifier: Modifier) {
 
 /** 값만큼 아래에서 차오르는 물결 */
 @Composable
-private fun Liquid(value: Float?, modifier: Modifier) {
+/** `sideways` 면 가로로 긴 칸이라 왼쪽에서 오른쪽으로 찬다. */
+private fun Liquid(value: Float?, modifier: Modifier, sideways: Boolean = false) {
     // 쉬지 않고 도는 애니메이션은 두지 않는다. 값이 바뀔 때만 0.6초 동안 높이를 옮기고 물결을 1/4 바퀴 민다.
     val level by animateFloatAsState((value ?: 0f).coerceIn(0f, 100f) / 100f, tween(600), label = "level")
     val wave = remember { Animatable(0f) }
@@ -407,7 +408,18 @@ private fun Liquid(value: Float?, modifier: Modifier) {
         val top = size.height * (1f - level)
         val amp = 4.dp.toPx()
         val phase = wave.value
-        val path = Path().apply {
+        val path = if (sideways) Path().apply {
+            val edge = size.width * level
+            moveTo(0f, 0f)
+            var y = 0f
+            while (y <= size.height) {
+                lineTo(edge + amp * sin(y / size.height * 2 * PI.toFloat() + phase), y)
+                y += 4f
+            }
+            lineTo(edge + amp * sin(2 * PI.toFloat() + phase), size.height)
+            lineTo(0f, size.height)
+            close()
+        } else Path().apply {
             moveTo(0f, size.height)
             var x = 0f
             while (x <= size.width) {
@@ -572,17 +584,27 @@ private fun ProcessRow(process: ProcessInfo, share: Float, memoryFirst: Boolean,
 @Composable
 private fun PerfTile(cpu: Float?, memory: Float?, modifier: Modifier) {
     Track("cpu-tile")
-    Row(modifier.clip(RoundedCornerShape(20.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        PerfHalf("CPU", cpu, Modifier.weight(1f).fillMaxHeight())
-        PerfHalf("메모리", memory, Modifier.weight(1f).fillMaxHeight())
+    // 반쪽이 라벨보다 좁아지면(칸 폭 160 미만) 위아래로 놓는다.
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(20.dp))) {
+        if (maxWidth < 160.dp) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                PerfHalf("CPU", cpu, Modifier.weight(1f).fillMaxWidth(), sideways = true)
+                PerfHalf("메모리", memory, Modifier.weight(1f).fillMaxWidth(), sideways = true)
+            }
+        } else {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                PerfHalf("CPU", cpu, Modifier.weight(1f).fillMaxHeight())
+                PerfHalf("메모리", memory, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
     }
 }
 
 @Composable
-private fun PerfHalf(label: String, value: Float?, modifier: Modifier) {
+private fun PerfHalf(label: String, value: Float?, modifier: Modifier, sideways: Boolean = false) {
     MiniTile(
         modifier,
-        behind = { Liquid(value, Modifier.fillMaxSize()) },
+        behind = { Liquid(value, Modifier.fillMaxSize(), sideways) },
         first = { MiniLabel(label) },
         second = { size -> MiniNum(value?.toInt()?.toString() ?: "-", "%", size) },
     )

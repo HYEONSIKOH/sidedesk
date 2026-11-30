@@ -384,8 +384,8 @@ fun AiTile(state: AiScreenState, modifier: Modifier) {
             MiniTile(
                 Modifier.fillMaxSize().alpha(if (state.dimmed) DIM else 1f),
                 background = Color.Transparent,
-                first = {
-                    Text("AI", color = Palette.ink, fontSize = fit(MiniSize.MARK.dp), fontWeight = FontWeight.Medium, letterSpacing = (-0.02).em, maxLines = 1)
+                first = { size ->
+                    Text("AI", color = Palette.ink, fontSize = fit((MiniSize.MARK * size.scale).dp), fontWeight = FontWeight.Medium, letterSpacing = (-0.02).em, maxLines = 1)
                 },
                 second = { size ->
                     Row(verticalAlignment = Alignment.Bottom) {

@@ -372,7 +372,7 @@ fun MusicTile(state: MusicState, nowMs: Long, actions: MusicActions, modifier: M
             Modifier.fillMaxSize().alpha(if (state.dimmed) DIM else 1f),
             background = Palette.side,
             first = { size ->
-                PlayButton(state.playing, enabled = !state.dimmed && now.canPlay, diameter = if (size.low) 30.dp else 36.dp, onClick = actions.playPause, filled = false)
+                PlayButton(state.playing, enabled = !state.dimmed && now.canPlay, diameter = (if (size.low) 30 else 36).dp * size.scale, onClick = actions.playPause, filled = false)
             },
             second = { size -> MiniName(now.title, size, Modifier.padding(bottom = if (size.wide) 0.dp else 6.dp)) },
         )
