@@ -390,7 +390,10 @@ fn pairing_saves_the_model_the_phone_tells() {
 fn renamed(saved: &str) -> String {
     let phone_key = Identity::generate();
     let world = World::new(Vec::new(), None);
-    world.computer.trust(phone_key.public, saved, "ios:1").unwrap();
+    world
+        .computer
+        .trust(phone_key.public, saved, "ios:1")
+        .unwrap();
     let (mut mine, theirs) = pipes();
     let handle = named_phone(
         phone_key,

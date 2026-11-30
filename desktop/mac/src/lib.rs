@@ -9,9 +9,9 @@ mod keys;
 mod launch;
 mod meter;
 mod music;
+mod name;
 mod nowplaying;
 mod place;
-mod name;
 mod process;
 mod runner;
 

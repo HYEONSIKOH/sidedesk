@@ -608,11 +608,9 @@ impl PhoneSession {
                     reason,
                 }),
                 // 날씨는 컴퓨터가 고른 위치(컴퓨터 위치, 모르면 폰이 보낸 위치)의 값이라 그대로 올린다.
-                Event::Message(Body::Weather(weather)) => {
-                    Some(PhoneEvent::Weather {
-                        value: weather.into(),
-                    })
-                }
+                Event::Message(Body::Weather(weather)) => Some(PhoneEvent::Weather {
+                    value: weather.into(),
+                }),
                 Event::Message(Body::AiSessions(sessions)) => Some(PhoneEvent::AiSessions {
                     items: sessions.items.into_iter().map(Into::into).collect(),
                 }),
@@ -908,7 +906,10 @@ mod tests {
         // 폰이 위치를 보내지 않았어도(실내, 비행기 모드) 컴퓨터 위치의 날씨를 올린다.
         c.send(weather(376, 1270)).unwrap();
         session.feed(c.take_output()).unwrap();
-        assert!(matches!(session.next_event(), Some(PhoneEvent::Weather { .. })));
+        assert!(matches!(
+            session.next_event(),
+            Some(PhoneEvent::Weather { .. })
+        ));
         session
             .send_location(Some(Place {
                 latitude: 35.1,
@@ -917,7 +918,10 @@ mod tests {
             .unwrap();
         c.send(weather(376, 1270)).unwrap();
         session.feed(c.take_output()).unwrap();
-        assert!(matches!(session.next_event(), Some(PhoneEvent::Weather { .. })), "보낸 위치와 달라도");
+        assert!(
+            matches!(session.next_event(), Some(PhoneEvent::Weather { .. })),
+            "보낸 위치와 달라도"
+        );
         assert_eq!(session.next_event(), None);
     }
 

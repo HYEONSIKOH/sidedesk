@@ -13,7 +13,9 @@ use sidedesk_core::{
 use crate::ai::{AiBook, AiCadence};
 use crate::deck::{Deck, TOGGLE_EVERY};
 use crate::music::Jukebox;
-use crate::port::{Forges, HerePlace, Meter, Place, PortError, ProcessTable, SessionLog, WeatherSource};
+use crate::port::{
+    Forges, HerePlace, Meter, Place, PortError, ProcessTable, SessionLog, WeatherSource,
+};
 use crate::weather::{Book, WeatherCadence};
 
 /// CPU 상위와 메모리 상위를 이만큼씩 골라 합친다.

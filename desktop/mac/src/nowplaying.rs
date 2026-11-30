@@ -116,24 +116,40 @@ fn parse(out: &[u8], now: SystemTime) -> Option<Track> {
             .map(|c| if c.is_control() { ' ' } else { c })
             .collect()
     };
-    let micros = |key: &str| object.get(key).and_then(Value::as_f64).unwrap_or(0.0).max(0.0);
+    let micros = |key: &str| {
+        object
+            .get(key)
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .max(0.0)
+    };
     let title = text("title");
     if title.is_empty() {
         return None;
     }
     let bundle = text("parentApplicationBundleIdentifier");
-    let bundle = if bundle.is_empty() { text("bundleIdentifier") } else { bundle };
+    let bundle = if bundle.is_empty() {
+        text("bundleIdentifier")
+    } else {
+        bundle
+    };
     let player = match bundle.as_str() {
         MUSIC_ID => MusicPlayer::Music,
         SPOTIFY_ID => MusicPlayer::Spotify,
         _ => MusicPlayer::System,
     };
-    let playing = object.get("playing").and_then(Value::as_bool).unwrap_or(false);
+    let playing = object
+        .get("playing")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     // 위치는 timestamp 순간의 값이다. 재생 중이면 지금까지 흐른 만큼 더한다.
     let mut position = micros("elapsedTimeMicros");
     let stamp = micros("timestampEpochMicros");
     if playing && stamp > 0.0 {
-        let now_micros = now.duration_since(UNIX_EPOCH).map(|d| d.as_micros() as f64).unwrap_or(0.0);
+        let now_micros = now
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_micros() as f64)
+            .unwrap_or(0.0);
         position += (now_micros - stamp).max(0.0);
     }
     let duration = micros("durationMicros");
@@ -293,7 +309,10 @@ mod tests {
             "supportedCommands":[{"id":2,"enabled":true},{"id":4,"enabled":false},{"id":5}]}"#;
         let track = parse(out.as_bytes(), at(AT)).unwrap();
         assert_eq!(track.player, MusicPlayer::Music);
-        assert_eq!((track.title.as_str(), track.artist.as_str()), ("곡", "가수"));
+        assert_eq!(
+            (track.title.as_str(), track.artist.as_str()),
+            ("곡", "가수")
+        );
         assert_eq!(track.duration_ms, 200_000);
         assert_eq!(track.position_ms, 15_000, "5초 흐름");
         assert!(track.playing && track.can_play && !track.can_next && track.can_previous);

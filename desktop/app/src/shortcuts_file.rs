@@ -147,7 +147,10 @@ mod tests {
         let dir = folder("starter-kept");
         let file = ShortcutsFile::new(&dir).with_starter(vec![lock()]);
         file.save(&Saved::new(7)).unwrap();
-        assert!(file.load().unwrap().0.items.is_empty(), "사람이 다 지운 목록을 다시 채우지 않음");
+        assert!(
+            file.load().unwrap().0.items.is_empty(),
+            "사람이 다 지운 목록을 다시 채우지 않음"
+        );
     }
 
     fn sample(book: u64) -> Saved {

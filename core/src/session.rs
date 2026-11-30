@@ -624,7 +624,10 @@ mod tests {
             Session::new(Role::Computer, &computer, vec![phone.public], false),
             named,
         );
-        assert_eq!(pair.computer.peer_name().map(|n| n.chars().count()), Some(64));
+        assert_eq!(
+            pair.computer.peer_name().map(|n| n.chars().count()),
+            Some(64)
+        );
     }
 
     #[test]

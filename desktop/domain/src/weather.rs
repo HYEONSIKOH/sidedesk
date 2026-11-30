@@ -121,7 +121,10 @@ impl Book {
     }
 
     fn wanted(&self) -> HashSet<Place> {
-        self.wants.values().filter_map(|want| want.place(self.here)).collect()
+        self.wants
+            .values()
+            .filter_map(|want| want.place(self.here))
+            .collect()
     }
 
     /// 새 좌표는 바로 받게 하고, 안 쓰는 좌표는 시간이 지나면 지운다.
@@ -269,10 +272,18 @@ mod tests {
         book.set_place(2, Some(BUSAN));
         book.set_here(Some(SEOUL));
         book.tidy(at(0), &c);
-        assert_eq!(book.wanted(), [SEOUL].into_iter().collect(), "폰 위치와 상관없이 컴퓨터 위치");
+        assert_eq!(
+            book.wanted(),
+            [SEOUL].into_iter().collect(),
+            "폰 위치와 상관없이 컴퓨터 위치"
+        );
         book.set_here(None);
         book.tidy(at(0), &c);
-        assert_eq!(book.wanted(), [BUSAN].into_iter().collect(), "컴퓨터 위치를 모르면 폰 위치");
+        assert_eq!(
+            book.wanted(),
+            [BUSAN].into_iter().collect(),
+            "컴퓨터 위치를 모르면 폰 위치"
+        );
     }
 
     #[test]

@@ -42,7 +42,9 @@ fn tenths(latitude: f64, longitude: f64) -> Option<Place> {
     }
     let lat = (latitude * 10.0).round();
     let lon = (longitude * 10.0).round();
-    ((-900.0..=900.0).contains(&lat) && (-1800.0..=1800.0).contains(&lon) && (lat, lon) != (0.0, 0.0))
+    ((-900.0..=900.0).contains(&lat)
+        && (-1800.0..=1800.0).contains(&lon)
+        && (lat, lon) != (0.0, 0.0))
         .then_some(Place {
             latitude: lat as i16,
             longitude: lon as i16,
@@ -85,8 +87,20 @@ mod tests {
 
     #[test]
     fn rounds_to_tenths_and_rejects_nonsense() {
-        assert_eq!(tenths(37.5665, 126.978), Some(Place { latitude: 376, longitude: 1270 }));
-        assert_eq!(tenths(-33.86, 151.21), Some(Place { latitude: -339, longitude: 1512 }));
+        assert_eq!(
+            tenths(37.5665, 126.978),
+            Some(Place {
+                latitude: 376,
+                longitude: 1270
+            })
+        );
+        assert_eq!(
+            tenths(-33.86, 151.21),
+            Some(Place {
+                latitude: -339,
+                longitude: 1512
+            })
+        );
         assert_eq!(tenths(0.0, 0.0), None, "위치 없음");
         assert_eq!(tenths(f64::NAN, 1.0), None);
         assert_eq!(tenths(95.0, 1.0), None);
