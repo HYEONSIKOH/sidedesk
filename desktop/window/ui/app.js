@@ -54,8 +54,9 @@ function forget(phone) {
 }
 
 // 임시: 안드로이드 기기에 앱을 adb 로 깐다. 붙어 있지 않을 때만 보인다.
-function installButton(serial, installing, status) {
-  if (!state.canInstall || !serial || status === 'connected') return null;
+// 폰 앱이 없다고 확인된 기기만(app === false).
+function installButton(serial, installing, app) {
+  if (!state.canInstall || !serial || app !== false) return null;
   const b = el('button', { class: 'button outline', on: () => send({ install: serial }) }, installing ? '설치 중' : '앱 설치');
   b.disabled = installing;
   return b;
@@ -71,20 +72,22 @@ function render(next) {
     el('td', {}, phone.link || '-'),
     el('td', {}, pill(phone.status, phone.reason)),
     el('td', { class: 'end' }, el('div', { class: 'row-actions' },
-      installButton(phone.android, phone.installing, phone.status),
+      installButton(phone.android, phone.installing, phone.app),
       el('button', { class: 'button danger', on: () => forget(phone) },
         confirming === phone.key ? '한 번 더 누르면 해제' : '등록 해제'))),
   ));
   const fresh = state.attached.filter((phone) => !phone.paired).map((phone) => {
-    const pair = el('button', { class: 'button primary', on: () => send({ pair: phone.id }) }, '등록');
-    pair.disabled = busy || phone.status === 'blocked';
+    const install = phone.android ? installButton(phone.id, phone.installing, phone.app) : null;
+    // 앱이 없으면 등록할 수 없으니 설치만 보인다.
+    const pair = install ? null : el('button', { class: 'button primary', on: () => send({ pair: phone.id }) }, '등록');
+    if (pair) pair.disabled = busy || phone.status === 'blocked';
     return el('tr', {},
       el('td', {}, phone.name),
       el('td', { class: 'mono' }, phone.id),
       el('td', {}, 'USB'),
       el('td', {}, pill(phone.status, phone.reason)),
       el('td', { class: 'end' }, el('div', { class: 'row-actions' },
-        phone.android ? installButton(phone.id, phone.installing, phone.status) : null, pair)),
+        install, pair)),
     );
   });
   $('device-rows').replaceChildren(...registered, ...fresh);

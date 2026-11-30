@@ -468,6 +468,10 @@ impl sidedesk_window::AppInstall for ApkInstall {
         })?;
         AdbLinks::default().install(serial, &apk)
     }
+
+    fn has_app(&self, serial: &str) -> Option<bool> {
+        AdbLinks::default().has_app(serial).ok()
+    }
 }
 
 /// 설정 창. 창이 열려 있는 동안 연결을 유지한다. 값들은 프로세스가 끝날 때까지 쓰므로 놓아주지 않는다.

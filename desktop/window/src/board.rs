@@ -66,11 +66,15 @@ struct State {
     key_result: Option<Notice>,
     /// 앱을 까는 중인 기기(adb 일련번호)
     installing: HashSet<String>,
+    /// adb 기기마다 폰 앱이 깔려 있는지(모르면 없음)
+    apps: HashMap<String, bool>,
 }
 
 /// 안드로이드 기기에 폰 앱을 깐다(임시: 앱에 같이 넣은 APK 를 adb 로).
 pub trait AppInstall: Send + Sync {
     fn install(&self, serial: &str) -> Result<(), sidedesk_domain::PortError>;
+    /// 폰 앱이 깔려 있는지. 물어보지 못하면 None
+    fn has_app(&self, serial: &str) -> Option<bool>;
 }
 
 /// 화면에 JSON 을 보내는 함수
@@ -138,6 +142,9 @@ impl Board {
             {
                 let mut state = self.lock();
                 state.installing.remove(&serial);
+                if result.is_ok() {
+                    state.apps.insert(serial.clone(), true);
+                }
                 state.notice = Some(match result {
                     Ok(()) => Notice {
                         text: "폰에 SideDesk 앱을 깔고 열었습니다".to_owned(),
@@ -457,6 +464,7 @@ impl Board {
             json::object(&[
                 ("key", json::text(&encode(&paired.key))),
                 ("android", json::optional(android)),
+                ("app", Self::app_json(&state, android)),
                 (
                     "installing",
                     android
@@ -500,6 +508,10 @@ impl Board {
                 json::object(&[
                     ("id", json::text(&phone.id)),
                     ("android", android.to_string()),
+                    (
+                        "app",
+                        Self::app_json(&state, android.then_some(phone.id.as_str())),
+                    ),
                     (
                         "installing",
                         state.installing.contains(&phone.id).to_string(),
@@ -562,6 +574,28 @@ impl Board {
         ])
     }
 
+    /// adb 기기의 폰 앱 설치 여부를 다시 읽는다(상태 잠금 밖에서 adb 에 묻는다).
+    fn check_apps(&self, ids: Vec<String>) {
+        let Some(install) = self.install else { return };
+        for id in ids {
+            let found = install.has_app(&id);
+            let mut state = self.lock();
+            match found {
+                Some(found) if state.origin.contains_key(&id) => {
+                    state.apps.insert(id, found);
+                }
+                _ => {
+                    state.apps.remove(&id);
+                }
+            }
+        }
+    }
+
+    fn app_json(state: &State, id: Option<&str>) -> String {
+        id.and_then(|id| state.apps.get(id))
+            .map_or_else(|| "null".to_owned(), bool::to_string)
+    }
+
     fn is_android(state: &State, id: &str) -> bool {
         state
             .origin
@@ -618,10 +652,12 @@ impl Board {
 
 impl Report for Board {
     fn note(&self, phone: &str, note: Note) {
+        let mut recheck = Vec::new();
         {
             let mut state = self.lock();
             match note {
                 Note::Connected { key } => {
+                    state.apps.insert(phone.to_owned(), true);
                     state.seen.insert(key, phone.to_owned());
                     state
                         .status
@@ -641,6 +677,10 @@ impl Report for Board {
                 Note::Lost(reason) => {
                     Self::fail_pairing(&mut state, phone, &reason);
                     state.status.insert(phone.to_owned(), Status::Lost(reason));
+                    // 앱을 지웠거나 껐을 수 있으니 다시 본다.
+                    if Self::is_android(&state, phone) {
+                        recheck.push(phone.to_owned());
+                    }
                 }
                 Note::Refused(reason) => {
                     Self::fail_pairing(&mut state, phone, &reason);
@@ -650,6 +690,7 @@ impl Report for Board {
                 }
             }
         }
+        self.check_apps(recheck);
         self.publish();
     }
 
@@ -692,6 +733,7 @@ impl Report for Board {
     }
 
     fn phones(&self, source: Source, phones: &[Phone]) {
+        let recheck: Vec<String>;
         {
             let mut state = self.lock();
             let link = source.link;
@@ -733,6 +775,9 @@ impl Report for Board {
             state.attached.retain(|phone| !mine.contains(&phone.id));
             for id in &mine {
                 state.origin.remove(id);
+                if !phones.iter().any(|phone| phone.id == *id) {
+                    state.apps.remove(id);
+                }
             }
             // 다른 출처가 같은 id 를 냈으면(일어나지 않게 아이폰은 `ios:` 를 붙인다) 새 것으로 바꾼다.
             state
@@ -743,7 +788,15 @@ impl Report for Board {
             }
             state.attached.extend_from_slice(phones);
             state.healthy.insert(source);
+            // 새로 보인 adb 기기만 폰 앱이 있는지 묻는다.
+            recheck = phones
+                .iter()
+                .filter(|phone| source.name == "adb" && phone.blocked.is_none())
+                .filter(|phone| !state.apps.contains_key(&phone.id))
+                .map(|phone| phone.id.clone())
+                .collect();
         }
+        self.check_apps(recheck);
         self.publish();
     }
 }
@@ -1095,6 +1148,10 @@ mod tests {
             self.0.lock().unwrap().push(serial.to_owned());
             Ok(())
         }
+
+        fn has_app(&self, serial: &str) -> Option<bool> {
+            Some(serial != "bare")
+        }
     }
 
     #[test]
@@ -1110,10 +1167,18 @@ mod tests {
         let board: &'static Board = Box::leak(Box::new(
             Board::new(computer, keys, requests).with_install(installs),
         ));
-        board.phones(USB, &[phone("a")]);
+        board.phones(USB, &[phone("a"), phone("bare")]);
         board.phones(MUX, &[iphone()]);
         let snapshot = board.snapshot();
         assert!(snapshot.contains(r#""canInstall":true"#), "{snapshot}");
+        assert!(
+            snapshot.contains(r#""id":"bare","android":true,"app":false"#),
+            "{snapshot}"
+        );
+        assert!(
+            snapshot.contains(r#""id":"a","android":true,"app":true"#),
+            "{snapshot}"
+        );
         assert!(
             snapshot.contains(r#""id":"a","android":true"#),
             "{snapshot}"

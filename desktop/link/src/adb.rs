@@ -85,6 +85,14 @@ impl AdbLinks {
         Ok(())
     }
 
+    /// 폰 앱이 깔려 있는지(`pm path` 가 경로를 내면 있음)
+    pub fn has_app(&self, id: &str) -> Result<bool, PortError> {
+        let package = APP.split('/').next().unwrap_or(APP);
+        Ok(self
+            .shell(id, &format!("exec:pm path {package}"))?
+            .contains("package:"))
+    }
+
     fn shell(&self, id: &str, command: &str) -> Result<String, PortError> {
         let mut stream = self.open(Some(TRANSFER))?;
         request(&mut stream, &format!("host:transport:{id}"))?;
@@ -259,6 +267,22 @@ mod tests {
             ["host:transport:a", "exec:cmd package install -r -S 7"]
         );
         assert_eq!(sent, b"APKDATA");
+    }
+
+    #[test]
+    fn knows_whether_the_app_is_there() {
+        let (links, server) = adb(&["OKAY", "OKAY"], "package:/data/app/base.apk\n");
+        assert!(links.has_app("a").unwrap());
+        assert_eq!(
+            server.join().unwrap().0,
+            [
+                "host:transport:a",
+                "exec:pm path io.github.hyeonsikoh.sidedesk"
+            ]
+        );
+        let (links, server) = adb(&["OKAY", "OKAY"], "");
+        assert!(!links.has_app("a").unwrap());
+        server.join().unwrap();
     }
 
     #[test]
