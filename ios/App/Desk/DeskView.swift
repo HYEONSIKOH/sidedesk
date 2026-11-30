@@ -416,9 +416,8 @@ private struct PerfTile: View {
     let memory: Float?
 
     var body: some View {
-        // 반쪽이 라벨보다 좁아지면(칸 폭 160 미만) 위아래로 놓는다.
         GeometryReader { proxy in
-            if proxy.size.width < 160 {
+            if stackPerf(width: proxy.size.width, height: proxy.size.height) {
                 VStack(spacing: 2) {
                     half("CPU", cpu, sideways: true)
                     half("메모리", memory, sideways: true)
@@ -488,6 +487,9 @@ func sideLayout(width: CGFloat, height: CGFloat) -> (columns: Int, width: CGFloa
     if width > height * 1.5 { return (2, max(106, width * 0.15) * 2 + 10) }
     return (1, min(196, max(140, width * 0.2)))
 }
+
+/// 성능 칸을 위아래로 쌓을지. 나란히 두면 반쪽이 라벨보다 좁고(70 미만), 쌓아도 반쪽 높이가 넉넉할(56 이상) 때만.
+func stackPerf(width: CGFloat, height: CGFloat) -> Bool { width / 2 < 70 && height / 2 >= 56 }
 
 /// 옆 줄을 줄 단위로 나눈다. 두 줄이고 칸 수가 홀수면 첫 칸은 혼자 한 줄.
 func sideRows(_ small: [Screen], columns: Int) -> [[Screen]] {

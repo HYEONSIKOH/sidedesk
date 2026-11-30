@@ -25,6 +25,12 @@ class SideLayoutTest {
         assertEquals(1, sideLayout(1400f, 950f).columns)
     }
 
+    @Test fun `성능 칸은 좁고 높을 때만 위아래`() {
+        assertEquals(true, stackPerf(106f, 130f))   // 접은 화면 두 줄
+        assertEquals(false, stackPerf(150f, 90f))   // 펼친 화면 한 줄: 쌓으면 반쪽이 너무 낮다
+        assertEquals(false, stackPerf(196f, 140f))  // 넉넉하면 나란히
+    }
+
     @Test fun `두 줄에서 홀수면 첫 칸 혼자`() {
         assertEquals(listOf(listOf(1), listOf(2, 3), listOf(4, 5)), sideRows(listOf(1, 2, 3, 4, 5), 2))
         assertEquals(listOf(listOf(1, 2), listOf(3, 4)), sideRows(listOf(1, 2, 3, 4), 2))

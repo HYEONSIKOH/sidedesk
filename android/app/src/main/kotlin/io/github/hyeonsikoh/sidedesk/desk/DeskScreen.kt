@@ -220,6 +220,9 @@ internal data class Side(val columns: Int, val width: Float)
 internal fun sideLayout(width: Float, height: Float): Side =
     if (width > height * 1.5f) Side(2, maxOf(106f, width * 0.15f) * 2 + 10f) else Side(1, (width * 0.2f).coerceIn(140f, 196f))
 
+/** 성능 칸을 위아래로 쌓을지. 나란히 두면 반쪽이 라벨보다 좁고(70 미만), 쌓아도 반쪽 높이가 넉넉할(56 이상) 때만. */
+internal fun stackPerf(width: Float, height: Float): Boolean = width / 2 < 70f && height / 2 >= 56f
+
 /** 옆 줄을 줄 단위로 나눈다. 두 줄이고 칸 수가 홀수면 첫 칸은 혼자 한 줄. */
 internal fun <T> sideRows(small: List<T>, columns: Int): List<List<T>> {
     if (columns <= 1) return small.map { listOf(it) }
@@ -584,9 +587,8 @@ private fun ProcessRow(process: ProcessInfo, share: Float, memoryFirst: Boolean,
 @Composable
 private fun PerfTile(cpu: Float?, memory: Float?, modifier: Modifier) {
     Track("cpu-tile")
-    // 반쪽이 라벨보다 좁아지면(칸 폭 160 미만) 위아래로 놓는다.
     BoxWithConstraints(modifier.clip(RoundedCornerShape(20.dp))) {
-        if (maxWidth < 160.dp) {
+        if (stackPerf(maxWidth.value, maxHeight.value)) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PerfHalf("CPU", cpu, Modifier.weight(1f).fillMaxWidth(), sideways = true)
                 PerfHalf("메모리", memory, Modifier.weight(1f).fillMaxWidth(), sideways = true)
