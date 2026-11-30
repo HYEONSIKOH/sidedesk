@@ -27,6 +27,8 @@ impl ShortcutsFile {
     }
 
     /// 처음 쓰는 컴퓨터(파일도 백업도 없음)에 넣어 둘 단축키. 번호는 1부터 다시 매긴다.
+    /// 지금은 맥만 기본 단축키가 있다.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn with_starter(mut self, starter: Vec<Shortcut>) -> Self {
         self.starter = starter;
         self
