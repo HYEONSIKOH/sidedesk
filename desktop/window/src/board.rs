@@ -139,6 +139,7 @@ impl Board {
         }
         std::thread::spawn(move || {
             let result = install.install(&serial);
+            let installed = result.is_ok();
             {
                 let mut state = self.lock();
                 state.installing.remove(&serial);
@@ -147,7 +148,7 @@ impl Board {
                 }
                 state.notice = Some(match result {
                     Ok(()) => Notice {
-                        text: "폰에 SideDesk 앱을 깔고 열었습니다".to_owned(),
+                        text: "폰에 SideDesk 앱을 깔았습니다. 이어서 등록합니다".to_owned(),
                         good: true,
                     },
                     Err(error) => Notice {
@@ -155,6 +156,10 @@ impl Board {
                         good: false,
                     },
                 });
+            }
+            // 막 깐 앱은 새 키를 가지므로 바로 등록을 이어 간다(앱은 설치 뒤 열려 있다).
+            if installed {
+                self.start_pairing(&serial);
             }
             self.publish();
         });
@@ -1186,13 +1191,18 @@ mod tests {
         board.command(r#"{"install":"ios:00008110"}"#);
         board.command(r#"{"install":"a"}"#);
         for _ in 0..100 {
-            if board.snapshot().contains("깔고 열었습니다") {
+            if board.snapshot().contains(r#""pairing":{"id":"a""#) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(*installs.0.lock().unwrap(), ["a"]);
-        assert!(board.snapshot().contains("깔고 열었습니다"));
+        // 설치가 끝나면 등록이 바로 시작된다.
+        assert!(
+            board.snapshot().contains(r#""pairing":{"id":"a""#),
+            "{}",
+            board.snapshot()
+        );
     }
 
     #[test]

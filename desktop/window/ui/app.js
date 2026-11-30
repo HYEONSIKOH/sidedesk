@@ -57,7 +57,7 @@ function forget(phone) {
 // 폰 앱이 없다고 확인된 기기만(app === false).
 function installButton(serial, installing, app) {
   if (!state.canInstall || !serial || app !== false) return null;
-  const b = el('button', { class: 'button outline', on: () => send({ install: serial }) }, installing ? '설치 중' : '앱 설치');
+  const b = el('button', { class: 'button outline', on: () => send({ install: serial }) }, installing ? '설치 중' : '설치하고 등록');
   b.disabled = installing;
   return b;
 }
