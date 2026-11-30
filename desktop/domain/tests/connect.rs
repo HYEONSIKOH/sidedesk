@@ -405,8 +405,7 @@ fn renamed(saved: &str) -> String {
     let ended = within(|stop| serve(&iphone(), &mut mine, &world.context(), false, stop));
     assert_eq!(ended, Ok(Ended::Closed));
     handle.join().unwrap();
-    let name = world.computer.trusted.lock().unwrap()[0].name.clone();
-    name
+    world.computer.trusted.lock().unwrap()[0].name.clone()
 }
 
 #[test]
