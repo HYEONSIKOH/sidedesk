@@ -30,20 +30,27 @@
     <p class="empty" id="device-empty">기기가 없습니다. 기기를 USB로 연결하고 SideDesk 앱을 여세요.</p>
   </section>
   <section class="page" id="shortcuts">
-    <h1>단축키</h1>
-    <p class="lead">기기에 띄울 버튼을 등록합니다. 기기는 번호만 보내고, 실행할 내용은 이 컴퓨터에만 있습니다.</p>
+    <div class="head">
+      <div>
+        <h1>단축키</h1>
+        <p class="lead">기기에 띄울 버튼을 등록합니다. 기기는 번호만 보내고, 실행할 내용은 이 컴퓨터에만 있습니다.</p>
+      </div>
+      <button class="button primary" id="shortcut-add">단축키 더하기</button>
+    </div>
     <p class="notice" id="shortcut-notice" hidden></p>
-    <div class="notice" id="shortcut-keys" hidden>
-      키 조합과 화면 잠금을 쓰려면 시스템 설정 &gt; 개인정보 보호 및 보안 &gt; 손쉬운 사용에서 SideDesk 를 켜세요.
-      <button class="button outline" id="shortcut-key-settings">설정 열기</button>
+    <div class="callout" id="shortcut-keys" hidden>
+      <div>
+        <strong>키 조합과 화면 잠금은 권한이 있어야 합니다</strong>
+        <span>시스템 설정 &gt; 개인정보 보호 및 보안 &gt; 손쉬운 사용에서 SideDesk 를 켜세요.</span>
+      </div>
+      <button class="button outline small" id="shortcut-key-settings">설정 열기</button>
     </div>
     <p class="notice calm" id="shortcut-message" hidden></p>
-    <table>
-      <thead><tr><th>그림</th><th>이름</th><th>할 일</th><th class="end">관리</th></tr></thead>
+    <table class="keys">
+      <thead><tr><th class="num">순서</th><th>단축키</th><th>할 일</th><th class="end">관리</th></tr></thead>
       <tbody id="shortcut-rows"></tbody>
     </table>
-    <p class="empty" id="shortcut-empty">단축키가 없습니다.</p>
-    <div class="actions start"><button class="button primary" id="shortcut-add">단축키 더하기</button></div>
+    <p class="empty" id="shortcut-empty">단축키가 없습니다. 오른쪽 위 단축키 더하기로 첫 버튼을 만드세요.</p>
   </section>
   <section class="page" id="general">
     <h1>일반</h1>

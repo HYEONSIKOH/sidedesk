@@ -60,7 +60,11 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .logo { width: 22px; height: 22px; color: var(--ink); }
 .brand { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
 
-.board { display: grid; grid-template-columns: 180px minmax(0, 1fr); min-height: calc(100% - 52px); }
+/* 윗줄(신호등 버튼 자리)과 왼쪽 메뉴는 고정하고 오른쪽 내용만 스크롤한다. */
+body { display: flex; flex-direction: column; overflow: hidden; }
+.top { flex: none; position: relative; z-index: 1; }
+.board { flex: 1; min-height: 0; display: grid; grid-template-columns: 180px minmax(0, 1fr); }
+.board > .page { overflow-y: auto; overflow-x: clip; }
 .menu { padding: 24px 20px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
 .menu-title { margin: 0 0 14px; font-weight: 700; font-size: 15px; }
 .menu-item { text-align: left; padding: 7px 0; color: var(--ink-soft); font-size: 14px; }
@@ -136,6 +140,39 @@ td { padding: 14px 8px; border-bottom: 1px solid var(--line); font-size: 13px; v
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .swatch { width: 26px; height: 26px; border-radius: 7px; border: 2px solid transparent; font-size: 10px; color: #fff; padding: 0; }
 .swatch.on { border-color: var(--ink); }
-.chip { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: #fff; font-size: 11px; font-weight: 700; }
+.chip { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; color: #fff; }
+.chip svg { width: 20px; height: 20px; }
+.chip svg, .swatch svg { fill: none; stroke: currentColor; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+.chip svg .dot, .swatch svg .dot { fill: currentColor; stroke: none; }
+.swatch svg { width: 16px; height: 16px; display: block; margin: auto; }
+
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.button.small { height: 30px; padding: 0 12px; font-size: 12px; }
+.button.quiet { color: var(--ink-soft); background: var(--gray-soft); }
+.button.quiet:hover { color: var(--ink); }
+
+.callout { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 18px 0 0; padding: 12px 14px 12px 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel); font-size: 13px; }
+.callout strong { display: block; font-weight: 600; color: var(--ink); }
+.callout span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.callout .button { flex: none; }
+
+table.keys { margin-top: 18px; }
+table.keys td { padding: 10px 8px; }
+table.keys tbody tr { transition: background-color 0.12s; }
+table.keys tbody tr:hover { background: var(--gray-soft); }
+table.keys tbody tr.asking { background: var(--red-soft); }
+table.keys .num { width: 44px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+.who { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 14px; }
+.what { color: var(--ink-soft); }
+.kind-tag { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 5px; background: var(--gray-soft); color: var(--muted); font-size: 11px; font-weight: 600; }
+table.keys tbody tr:hover .kind-tag { background: var(--panel); }
+.tools { display: inline-flex; align-items: center; gap: 2px; }
+.tool { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); transition: background-color 0.12s, color 0.12s; }
+.tool svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tool:hover { background: var(--line-strong); color: var(--ink); }
+.tool.risky:hover { background: var(--red-soft); color: var(--red-ink); }
+.tool:disabled { opacity: 0.3; cursor: default; background: none; color: var(--muted); }
+.tools .button + .button { margin-left: 6px; }
+@media (prefers-reduced-motion: reduce) { table.keys tbody tr, .tool { transition: none; } }
 .problem { margin-left: 6px; color: var(--red-ink); font-size: 12px; }
 .kind[hidden] { display: none; }

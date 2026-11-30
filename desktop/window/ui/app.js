@@ -155,10 +155,51 @@ show('phones');
 send({ ready: true });
 
 // 단축키 칸. 화면에 넣는 글자는 모두 textContent 로만.
+// 폰과 같은 선 그림(100 칸 기준). 정해 둔 글자만 넣으므로 innerHTML 로 그린다.
 const ICON_GLYPH = {
-  terminal: '>_', folder: '▤', code: '</>', browser: '◎', calculator: '±', settings: '⚙',
-  activity: '∿', music: '♪', volume: '◁)', dnd: '☾', lock: '▣', file: '▯', star: '★', bolt: 'ϟ',
+  terminal: '<path d="M20 30 42 50 20 70M50 72H80"/>',
+  folder: '<path d="M14 30H40L48 38H86V76H14Z"/>',
+  code: '<path d="M36 30 16 50 36 70M64 30 84 50 64 70"/>',
+  browser: '<circle cx="50" cy="50" r="34"/><ellipse cx="50" cy="50" rx="15.3" ry="34"/><path d="M16 50H84"/>',
+  calculator: '<rect x="24" y="14" width="52" height="72" rx="10"/><rect x="34" y="24" width="32" height="14" rx="3"/><g class="dot"><circle cx="40" cy="54" r="5.6"/><circle cx="60" cy="54" r="5.6"/><circle cx="40" cy="72" r="5.6"/><circle cx="60" cy="72" r="5.6"/></g>',
+  settings: '<path d="M16 30H84M16 50H84M16 70H84"/><g class="dot"><circle cx="35" cy="30" r="10.4"/><circle cx="65" cy="50" r="10.4"/><circle cx="45" cy="70" r="10.4"/></g>',
+  activity: '<path d="M12 52H32L42 30 56 72 66 52H88"/>',
+  music: '<path d="M40 66V24L76 18V60"/><circle cx="32" cy="68" r="9"/><circle cx="68" cy="62" r="9"/>',
+  volume: '<path d="M16 40H30L48 24V76L30 60H16Z"/><path d="M65.1 40.1A10 14 0 0 1 65.1 59.9M75.6 30.1A18 26 0 0 1 75.6 69.9"/>',
+  dnd: '<path d="M48.5 20A30 30 0 1 0 77.7 61.6A25.5 25.5 0 0 1 48.5 20Z"/>',
+  lock: '<rect x="24" y="44" width="52" height="40" rx="10"/><path d="M33 44V43A17 25 0 0 1 67 43V44"/>',
+  file: '<path d="M26 14H58L76 32V86H26Z"/>',
+  star: '<path d="M50.0 17.0 58.8 40.9 84.2 41.9 64.3 57.6 71.2 82.1 50.0 68.0 28.8 82.1 35.7 57.6 15.8 41.9 41.2 40.9Z"/>',
+  bolt: '<path d="M56 12 28 54H50L44 88 72 44H50Z"/>',
 };
+
+function glyph(icon) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = ICON_GLYPH[icon] || ICON_GLYPH.star;
+  return svg;
+}
+
+// 버튼 안 작은 그림(24 칸 기준)
+const TOOL = {
+  up: '<path d="M12 18V6M6.5 11.5 12 6l5.5 5.5"/>',
+  down: '<path d="M12 6v12M6.5 12.5 12 18l5.5-5.5"/>',
+  edit: '<path d="M4.5 19.5h4l10-10a2.8 2.8 0 0 0-4-4l-10 10z"/><path d="m13 7 4 4"/>',
+  remove: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5"/>',
+};
+
+function tool(name, label, onClick, extra = '') {
+  const b = el('button', { class: 'tool' + extra, title: label, 'aria-label': label, on: onClick });
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = TOOL[name];
+  b.append(svg);
+  return b;
+}
+
+const KIND_TEXT = { app: '앱 열기', open: '파일 열기', url: '주소 열기', keys: '키 조합', system: '시스템' };
 const COLOR_VALUE = {
   slate: '#4F7090', green: '#6C8A6E', purple: '#8A7AA8', orange: '#A8805A', teal: '#5E8A94',
   gray: '#747C88', olive: '#7A8F5E', rose: '#A86A7C', sand: '#E0B95C', sky: '#7FA2D9',
@@ -168,7 +209,7 @@ let shortcutConfirm = null;
 const box = { saving: false, id: null, kind: 'app', icon: 'star', color: 'gray', combo: null, path: '', bundle: '', label: '' };
 
 function chip(icon, color) {
-  const node = el('span', { class: 'chip' }, ICON_GLYPH[icon] || '★');
+  const node = el('span', { class: 'chip' }, glyph(icon));
   node.style.background = COLOR_VALUE[color] || COLOR_VALUE.gray;
   return node;
 }
@@ -192,22 +233,23 @@ function renderShortcuts(next) {
   focusOption.hidden = focusOption.disabled = next.focusSupported === false;
   $('sb-pick-folder').hidden = !next.folderPick;
   const rows = next.items.map((item, index) => {
-    const remove = el('button', { class: 'button danger', on: () => {
-      if (shortcutConfirm === item.id) { shortcutConfirm = null; send({ 'shortcut-remove': item.id }); }
-      else { shortcutConfirm = item.id; renderShortcuts(shortcutState); }
-    } }, shortcutConfirm === item.id ? '한 번 더 누르면 지움' : '지우기');
-    const up = el('button', { class: 'button outline', on: () => send({ 'shortcut-move': { id: item.id, step: -1 } }) }, '위로');
-    const down = el('button', { class: 'button outline', on: () => send({ 'shortcut-move': { id: item.id, step: 1 } }) }, '아래로');
+    const asking = shortcutConfirm === item.id;
+    const remove = asking
+      ? el('button', { class: 'button red small', on: () => { shortcutConfirm = null; send({ 'shortcut-remove': item.id }); } }, '지우기')
+      : tool('remove', '지우기', () => { shortcutConfirm = item.id; renderShortcuts(shortcutState); }, ' risky');
+    const cancel = asking ? el('button', { class: 'button quiet small', on: () => { shortcutConfirm = null; renderShortcuts(shortcutState); } }, '취소') : null;
+    const up = tool('up', '위로', () => send({ 'shortcut-move': { id: item.id, step: -1 } }));
+    const down = tool('down', '아래로', () => send({ 'shortcut-move': { id: item.id, step: 1 } }));
     up.disabled = index === 0;
     down.disabled = index === next.items.length - 1;
-    const edit = el('button', { class: 'button outline', on: () => send({ 'shortcut-detail': item.id }) }, '고치기');
-    const summary = el('td', {}, item.summary || '-');
+    const edit = tool('edit', '고치기', () => send({ 'shortcut-detail': item.id }));
+    const summary = el('td', { class: 'what' }, el('span', { class: 'kind-tag' }, KIND_TEXT[item.kind] || ''), el('span', { class: 'summary' }, item.summary || '-'));
     if (item.problem) summary.append(el('span', { class: 'problem' }, item.problem));
-    return el('tr', {},
-      el('td', {}, chip(item.icon, item.color)),
-      el('td', {}, item.name || '이름 없음'),
+    return el('tr', { class: asking ? 'asking' : '' },
+      el('td', { class: 'num' }, String(index + 1)),
+      el('td', {}, el('div', { class: 'who' }, chip(item.icon, item.color), el('span', {}, item.name || '이름 없음'))),
       summary,
-      el('td', { class: 'end' }, up, down, edit, remove));
+      el('td', { class: 'end' }, el('div', { class: 'tools' }, ...(asking ? [cancel, remove] : [up, down, edit, remove]))));
   });
   $('shortcut-rows').replaceChildren(...rows);
   $('shortcut-empty').hidden = rows.length > 0;
@@ -254,7 +296,7 @@ function showKind() {
 
 function swatches() {
   $('sb-icons').replaceChildren(...Object.keys(ICON_GLYPH).map((icon) => {
-    const b = el('button', { class: 'swatch' + (box.icon === icon ? ' on' : ''), title: icon, on: () => { box.icon = icon; swatches(); } }, ICON_GLYPH[icon]);
+    const b = el('button', { class: 'swatch' + (box.icon === icon ? ' on' : ''), title: icon, on: () => { box.icon = icon; swatches(); } }, glyph(icon));
     b.style.background = COLOR_VALUE[box.color];
     return b;
   }));
