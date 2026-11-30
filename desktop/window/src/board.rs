@@ -64,6 +64,13 @@ struct State {
     checking: bool,
     /// 키 확인 결과. 기기 쪽 알림(`notice`)과 따로 보인다.
     key_result: Option<Notice>,
+    /// 앱을 까는 중인 기기(adb 일련번호)
+    installing: HashSet<String>,
+}
+
+/// 안드로이드 기기에 폰 앱을 깐다(임시: 앱에 같이 넣은 APK 를 adb 로).
+pub trait AppInstall: Send + Sync {
+    fn install(&self, serial: &str) -> Result<(), sidedesk_domain::PortError>;
 }
 
 /// 화면에 JSON 을 보내는 함수
@@ -77,6 +84,7 @@ pub struct Board {
     changed: Mutex<Option<Listener>>,
     code_wait: Duration,
     weather: Option<&'static dyn WeatherSetup>,
+    install: Option<&'static dyn AppInstall>,
     /// 키 저장과 지우기를 한 줄로 세운다. 키체인이 사람에게 물어도 화면 상태 잠금은 잡지 않는다.
     key_io: Mutex<()>,
 }
@@ -95,6 +103,7 @@ impl Board {
             changed: Mutex::new(None),
             code_wait: CODE_WAIT,
             weather: None,
+            install: None,
             key_io: Mutex::new(()),
         }
     }
@@ -103,6 +112,45 @@ impl Board {
     pub fn with_weather(mut self, setup: &'static dyn WeatherSetup) -> Self {
         self.weather = Some(setup);
         self
+    }
+
+    /// 안드로이드 기기에 앱 설치. 없으면 설치 버튼이 보이지 않는다.
+    pub fn with_install(mut self, install: &'static dyn AppInstall) -> Self {
+        self.install = Some(install);
+        self
+    }
+
+    /// 앱 설치는 오래 걸리므로 따로 스레드에서. adb 로 들어온 기기만, 한 기기에 하나씩.
+    fn start_install(&'static self, serial: String) {
+        let Some(install) = self.install else { return };
+        {
+            let mut state = self.lock();
+            let android = state
+                .origin
+                .get(&serial)
+                .is_some_and(|source| source.name == "adb");
+            if !android || !state.installing.insert(serial.clone()) {
+                return;
+            }
+        }
+        std::thread::spawn(move || {
+            let result = install.install(&serial);
+            {
+                let mut state = self.lock();
+                state.installing.remove(&serial);
+                state.notice = Some(match result {
+                    Ok(()) => Notice {
+                        text: "폰에 SideDesk 앱을 깔고 열었습니다".to_owned(),
+                        good: true,
+                    },
+                    Err(error) => Notice {
+                        text: error.0,
+                        good: false,
+                    },
+                });
+            }
+            self.publish();
+        });
     }
 
     /// 상태가 바뀔 때마다 화면에 보낼 JSON 을 받는다.
@@ -144,6 +192,7 @@ impl Board {
                     });
                 }
             }
+            "install" => self.start_install(value),
             "weather" => self.choose_weather(&value),
             "kma-key" => self.put_key(value),
             "kma-key-clear" => self.clear_key(),
@@ -402,8 +451,18 @@ impl Board {
                 .map(|phone| phone.id.as_str())
                 .or((!paired.serial.is_empty()).then_some(paired.serial.as_str()));
             let link = plugged.map(|phone| phone.link.to_string());
+            let android = plugged
+                .filter(|phone| Self::is_android(&state, &phone.id))
+                .map(|phone| phone.id.as_str());
             json::object(&[
                 ("key", json::text(&encode(&paired.key))),
+                ("android", json::optional(android)),
+                (
+                    "installing",
+                    android
+                        .is_some_and(|id| state.installing.contains(id))
+                        .to_string(),
+                ),
                 ("fingerprint", json::text(&fingerprint(&paired.key))),
                 ("name", json::text(name)),
                 ("link", json::optional(link.as_deref())),
@@ -437,8 +496,14 @@ impl Board {
                     *id == phone.id && trusted.iter().any(|paired| paired.key == *key)
                 }) || (!refused
                     && trusted.iter().any(|paired| paired.serial == phone.id));
+                let android = Self::is_android(&state, &phone.id);
                 json::object(&[
                     ("id", json::text(&phone.id)),
+                    ("android", android.to_string()),
+                    (
+                        "installing",
+                        state.installing.contains(&phone.id).to_string(),
+                    ),
                     (
                         "name",
                         json::text(phone.model.as_deref().unwrap_or(&phone.id)),
@@ -493,7 +558,15 @@ impl Board {
             ("notice", notice),
             ("weather", self.weather_json(&state)),
             ("problems", json::array(Self::problems(&state))),
+            ("canInstall", self.install.is_some().to_string()),
         ])
+    }
+
+    fn is_android(state: &State, id: &str) -> bool {
+        state
+            .origin
+            .get(id)
+            .is_some_and(|source| source.name == "adb")
     }
 
     /// 보일 문제 문장. 같은 길의 다른 출처가 살아 있으면 그 길의 문제는 숨긴다
@@ -1013,6 +1086,55 @@ mod tests {
                 .contains(r#""problems":["adb 서버에 접속하지 못함","usbmuxd 에 접속하지 못함"]"#),
             "{snapshot}"
         );
+    }
+
+    struct Installs(Mutex<Vec<String>>);
+
+    impl AppInstall for Installs {
+        fn install(&self, serial: &str) -> Result<(), PortError> {
+            self.0.lock().unwrap().push(serial.to_owned());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn installs_the_app_only_on_android_phones() {
+        let installs: &'static Installs = Box::leak(Box::new(Installs(Mutex::default())));
+        let keys: &'static MemoryKeys = Box::leak(Box::default());
+        let requests: &'static PairRequests = Box::leak(Box::default());
+        let computer = Computer {
+            name: "맥".into(),
+            version: "0.1.0".into(),
+            key: [7; KEY_LEN],
+        };
+        let board: &'static Board = Box::leak(Box::new(
+            Board::new(computer, keys, requests).with_install(installs),
+        ));
+        board.phones(USB, &[phone("a")]);
+        board.phones(MUX, &[iphone()]);
+        let snapshot = board.snapshot();
+        assert!(snapshot.contains(r#""canInstall":true"#), "{snapshot}");
+        assert!(
+            snapshot.contains(r#""id":"a","android":true"#),
+            "{snapshot}"
+        );
+        board.command(r#"{"install":"ios:00008110"}"#);
+        board.command(r#"{"install":"a"}"#);
+        for _ in 0..100 {
+            if board.snapshot().contains("깔고 열었습니다") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(*installs.0.lock().unwrap(), ["a"]);
+        assert!(board.snapshot().contains("깔고 열었습니다"));
+    }
+
+    #[test]
+    fn no_installer_hides_the_button() {
+        let (board, _, _) = board();
+        board.phones(USB, &[phone("a")]);
+        assert!(board.snapshot().contains(r#""canInstall":false"#));
     }
 
     #[test]

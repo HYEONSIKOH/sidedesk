@@ -3,7 +3,7 @@ mod shortcuts_file;
 mod store;
 
 use std::io::BufRead;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -17,8 +17,8 @@ use sidedesk_domain::{
 use sidedesk_link::{AdbLinks, UsbmuxLinks};
 #[cfg(target_os = "macos")]
 use sidedesk_mac::{
-    MacGet, MacKeychain, MacLauncher, MacMeter, MacName as Name, MacPlayer, MacPlace, MacProcesses, NowPlaying,
-    MacSpeaker,
+    MacGet, MacKeychain, MacLauncher, MacMeter, MacName as Name, MacPlace, MacPlayer, MacProcesses,
+    MacSpeaker, NowPlaying,
 };
 use sidedesk_window::{Board, Computer};
 #[cfg(target_os = "windows")]
@@ -157,7 +157,10 @@ fn hub(folder: &Path) -> (Hub, Arc<WeatherPrefs>, Help) {
     let weather = sidedesk_weather::Chooser::new(prefs.clone(), get);
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let hub = collectors()
-        .with_weather(Box::new(weather), sidedesk_domain::WeatherCadence::default())
+        .with_weather(
+            Box::new(weather),
+            sidedesk_domain::WeatherCadence::default(),
+        )
         // 날씨는 폰이 아니라 이 맥의 위치로 받는다(폰이 실내, 비행기 모드면 위치가 없다).
         .with_here(Box::new(MacPlace::default()));
     // AI 세션 기록과 gh, glab 은 홈 폴더 아래를 본다.
@@ -174,10 +177,11 @@ fn hub(folder: &Path) -> (Hub, Arc<WeatherPrefs>, Help) {
             .map(std::path::PathBuf::from)
             .unwrap_or_default(),
     ));
-    let installed: std::collections::HashSet<String> = sidedesk_domain::ShortcutHelp::apps(launcher.as_ref())
-        .into_iter()
-        .map(|app| app.bundle)
-        .collect();
+    let installed: std::collections::HashSet<String> =
+        sidedesk_domain::ShortcutHelp::apps(launcher.as_ref())
+            .into_iter()
+            .map(|app| app.bundle)
+            .collect();
     let starter = mac_starter(&installed, &home_dir());
     let deck = sidedesk_domain::Deck::new(
         Box::new(ShortcutsFile::new(folder).with_starter(starter)),
@@ -201,12 +205,17 @@ fn hub(folder: &Path) -> (Hub, Arc<WeatherPrefs>, Help) {
 
 #[cfg(target_os = "macos")]
 fn home_dir() -> std::path::PathBuf {
-    std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default()
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default()
 }
 
 /// 처음 쓰는 맥의 단축키. 설치되지 않은 앱은 뺀다.
 #[cfg(target_os = "macos")]
-fn mac_starter(installed: &std::collections::HashSet<String>, home: &Path) -> Vec<sidedesk_domain::Shortcut> {
+fn mac_starter(
+    installed: &std::collections::HashSet<String>,
+    home: &Path,
+) -> Vec<sidedesk_domain::Shortcut> {
     use sidedesk_domain::{Action, Shortcut, SystemAction};
     let item = |name: &str, icon: &str, color: &str, action: Action| Shortcut {
         id: 0,
@@ -217,20 +226,66 @@ fn mac_starter(installed: &std::collections::HashSet<String>, home: &Path) -> Ve
     };
     let app = |bundle: &str, name: &str, icon: &str, color: &str| {
         installed.contains(bundle).then(|| {
-            item(name, icon, color, Action::App { bundle: bundle.to_owned(), label: name.to_owned() })
+            item(
+                name,
+                icon,
+                color,
+                Action::App {
+                    bundle: bundle.to_owned(),
+                    label: name.to_owned(),
+                },
+            )
         })
     };
     [
         app("com.apple.Terminal", "터미널", "terminal", "slate"),
-        Some(item("Finder", "folder", "sand", Action::Open { path: home.to_string_lossy().into_owned() })),
+        Some(item(
+            "Finder",
+            "folder",
+            "sand",
+            Action::Open {
+                path: home.to_string_lossy().into_owned(),
+            },
+        )),
         app("com.microsoft.VSCode", "VS Code", "code", "sky"),
-        Some(item("브라우저", "browser", "teal", Action::Url { url: "https://github.com".to_owned() })),
+        Some(item(
+            "브라우저",
+            "browser",
+            "teal",
+            Action::Url {
+                url: "https://github.com".to_owned(),
+            },
+        )),
         app("com.spotify.client", "Spotify", "music", "green"),
         app("com.apple.calculator", "계산기", "calculator", "gray"),
-        app("com.apple.systempreferences", "시스템 설정", "settings", "gray"),
-        app("com.apple.ActivityMonitor", "활성 상태 보기", "activity", "green"),
-        Some(item("음소거", "volume", "orange", Action::System { action: SystemAction::Mute })),
-        Some(item("잠금", "lock", "rose", Action::System { action: SystemAction::Lock })),
+        app(
+            "com.apple.systempreferences",
+            "시스템 설정",
+            "settings",
+            "gray",
+        ),
+        app(
+            "com.apple.ActivityMonitor",
+            "활성 상태 보기",
+            "activity",
+            "green",
+        ),
+        Some(item(
+            "음소거",
+            "volume",
+            "orange",
+            Action::System {
+                action: SystemAction::Mute,
+            },
+        )),
+        Some(item(
+            "잠금",
+            "lock",
+            "rose",
+            Action::System {
+                action: SystemAction::Lock,
+            },
+        )),
     ]
     .into_iter()
     .flatten()
@@ -391,6 +446,30 @@ fn in_app_bundle() -> bool {
         .unwrap_or(false)
 }
 
+/// 앱에 같이 넣은 폰 앱(임시). 맥은 SideDesk.app/Contents/Resources, 윈도우는 실행 파일 옆.
+fn bundled_apk() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    [
+        dir.join("../Resources/SideDesk.apk"),
+        dir.join("SideDesk.apk"),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())
+}
+
+/// 안드로이드 기기에 adb 로 폰 앱을 깐다.
+struct ApkInstall(PathBuf);
+
+impl sidedesk_window::AppInstall for ApkInstall {
+    fn install(&self, serial: &str) -> Result<(), sidedesk_domain::PortError> {
+        let apk = std::fs::read(&self.0).map_err(|error| {
+            sidedesk_domain::PortError::new(format!("앱 파일을 읽지 못함: {error}"))
+        })?;
+        AdbLinks::default().install(serial, &apk)
+    }
+}
+
 /// 설정 창. 창이 열려 있는 동안 연결을 유지한다. 값들은 프로세스가 끝날 때까지 쓰므로 놓아주지 않는다.
 fn window() -> Result<(), String> {
     let folder = store::folder().map_err(|e| e.0)?;
@@ -407,9 +486,11 @@ fn window() -> Result<(), String> {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         key: identity.public,
     };
-    let board: &'static Board = Box::leak(Box::new(
-        Board::new(computer, keys, requests).with_weather(prefs),
-    ));
+    let mut board = Board::new(computer, keys, requests).with_weather(prefs);
+    if let Some(apk) = bundled_apk() {
+        board = board.with_install(Box::leak(Box::new(ApkInstall(apk))));
+    }
+    let board: &'static Board = Box::leak(Box::new(board));
     let context: &'static Context = Box::leak(Box::new(Context {
         name: &Name,
         keys,

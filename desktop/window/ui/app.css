@@ -176,3 +176,4 @@ table.keys tbody tr:hover .kind-tag { background: var(--panel); }
 @media (prefers-reduced-motion: reduce) { table.keys tbody tr, .tool { transition: none; } }
 .problem { margin-left: 6px; color: var(--red-ink); font-size: 12px; }
 .kind[hidden] { display: none; }
+.row-actions { display: inline-flex; gap: 6px; justify-content: flex-end; }
