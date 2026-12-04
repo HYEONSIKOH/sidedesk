@@ -6,9 +6,9 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use sidedesk_core::{MusicAction, MusicPlayer};
@@ -29,6 +29,17 @@ const SPOTIFY_ID: &str = "com.spotify.client";
 const TOGGLE: &str = "2";
 const NEXT: &str = "4";
 const PREVIOUS: &str = "5";
+/// 감시가 끝났을 때 다시 띄우는 최소 간격(바로 죽는 일이 되풀이돼도 쉴 새 없이 띄우지 않게)
+const RESPAWN: Duration = Duration::from_secs(5);
+
+/// 폰이 음악을 보는 동안 띄워 두는 `stream`
+#[derive(Default)]
+struct Watch {
+    /// 보는 기기가 있으면 알릴 곳
+    changed: Option<Changed>,
+    child: Option<Child>,
+    started: Option<Instant>,
+}
 
 pub struct NowPlaying {
     script: PathBuf,
@@ -37,7 +48,8 @@ pub struct NowPlaying {
     art_runner: Runner,
     /// 그림을 마지막으로 읽은 곡
     art_key: Mutex<Option<String>>,
-    stream: Mutex<Option<Child>>,
+    watch: Mutex<Watch>,
+    respawn: Duration,
 }
 
 impl NowPlaying {
@@ -54,7 +66,8 @@ impl NowPlaying {
             script,
             framework,
             art_key: Mutex::default(),
-            stream: Mutex::default(),
+            watch: Mutex::default(),
+            respawn: RESPAWN,
         };
         // 권한 검사가 바뀌어 못 읽게 되면 기존 방식으로 돌아간다.
         matches!(player.run(&["test"]), Some((true, _))).then_some(player)
@@ -88,8 +101,48 @@ impl NowPlaying {
         self.art_key.lock().unwrap_or_else(|l| l.into_inner())
     }
 
-    fn stream(&self) -> MutexGuard<'_, Option<Child>> {
-        self.stream.lock().unwrap_or_else(|l| l.into_inner())
+    fn watch_state(&self) -> MutexGuard<'_, Watch> {
+        self.watch.lock().unwrap_or_else(|l| l.into_inner())
+    }
+
+    /// 보는 중인데 `stream` 이 없거나 끝났으면 새로 띄운다.
+    fn revive(&self, watch: &mut Watch) {
+        let Some(changed) = watch.changed.clone() else {
+            return;
+        };
+        if let Some(child) = watch.child.as_mut() {
+            if matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            watch.child = None;
+        }
+        if self.runner.stopped() || watch.started.is_some_and(|at| at.elapsed() < self.respawn) {
+            return;
+        }
+        watch.started = Some(Instant::now());
+        let child = Command::new(PERL)
+            .args(self.base())
+            .args(["stream", "--micros", "--no-artwork", "--debounce=150"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn();
+        let Ok(mut child) = child else {
+            return;
+        };
+        if let Some(out) = child.stdout.take() {
+            thread::spawn(move || {
+                for line in BufReader::new(out).lines() {
+                    if line.is_err() {
+                        break;
+                    }
+                    changed();
+                }
+                // 끊기면 한 번 더 읽게 해, 다음 읽기에서 다시 띄운다.
+                changed();
+            });
+        }
+        watch.child = Some(child);
     }
 
     fn artwork(&self) -> Option<Picture> {
@@ -217,6 +270,7 @@ fn decode_base64(text: &str) -> Option<Vec<u8>> {
 
 impl Player for NowPlaying {
     fn now(&self) -> Result<(Track, Option<Picture>), PortError> {
+        self.revive(&mut self.watch_state());
         let Some((true, out)) = self.run(&["get", "--micros", "--no-artwork"]) else {
             return Err(PortError::new("재생 정보를 읽지 못했습니다"));
         };
@@ -248,45 +302,29 @@ impl Player for NowPlaying {
     }
 
     /// 보는 동안 `stream` 을 띄워 두고, 한 줄이 올 때마다 다시 읽게 알린다.
+    /// `stream` 이 죽으면 다음 읽기(`now`)에서 다시 띄운다.
     fn watch(&self, changed: Option<Changed>) {
-        let mut stream = self.stream();
-        let Some(changed) = changed else {
-            if let Some(mut child) = stream.take() {
-                let _ = child.kill();
-                let _ = child.wait();
+        let mut watch = self.watch_state();
+        match changed {
+            Some(changed) => {
+                watch.changed = Some(changed);
+                self.revive(&mut watch);
             }
-            return;
-        };
-        if stream.is_some() || self.runner.stopped() {
-            return;
-        }
-        let child = Command::new(PERL)
-            .args(self.base())
-            .args(["stream", "--micros", "--no-artwork", "--debounce=150"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn();
-        let Ok(mut child) = child else {
-            return;
-        };
-        if let Some(out) = child.stdout.take() {
-            let changed = Arc::clone(&changed);
-            thread::spawn(move || {
-                for line in BufReader::new(out).lines() {
-                    if line.is_err() {
-                        break;
-                    }
-                    changed();
+            None => {
+                watch.changed = None;
+                watch.started = None;
+                if let Some(mut child) = watch.child.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
                 }
-            });
+            }
         }
-        *stream = Some(child);
     }
 
     fn stop(&self) {
-        self.watch(None);
+        // 먼저 멈춤을 표시해, 끄는 사이 들어온 watch 가 다시 띄우지 못하게 한다.
         self.runner.stop();
+        self.watch(None);
         self.art_runner.stop();
     }
 }
@@ -294,6 +332,7 @@ impl Player for NowPlaying {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     const AT: u64 = 1_795_761_900_000_000;
 
@@ -349,6 +388,69 @@ mod tests {
         assert_eq!(decode_base64("aGVs\nbG8=").unwrap(), b"hello");
         assert_eq!(decode_base64("").unwrap(), b"");
         assert!(decode_base64("a*b").is_none());
+    }
+
+    /// `stream` 이면 한 줄 내고 바로 끝나는 가짜 어댑터
+    fn quitting_adapter(name: &str) -> NowPlaying {
+        let dir = std::env::temp_dir().join(format!("sidedesk-np-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(FRAMEWORK)).unwrap();
+        std::fs::write(
+            dir.join(SCRIPT),
+            "if ($ARGV[1] eq 'stream') { $| = 1; print \"x\\n\"; exit 0 } print \"null\";",
+        )
+        .unwrap();
+        NowPlaying {
+            script: dir.join(SCRIPT),
+            framework: dir.join(FRAMEWORK),
+            runner: Runner::new(PathBuf::from(PERL), dir.clone(), LIMIT),
+            art_runner: Runner::new(PathBuf::from(PERL), dir, LIMIT),
+            art_key: Mutex::default(),
+            watch: Mutex::default(),
+            respawn: Duration::ZERO,
+        }
+    }
+
+    fn wait_for(what: impl Fn() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until {
+            if what() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
+    #[test]
+    fn a_dead_stream_comes_back_while_watched() {
+        if !Path::new(PERL).exists() {
+            return;
+        }
+        let player = quitting_adapter("revive");
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = Arc::clone(&calls);
+        player.watch(Some(Arc::new(move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        })));
+        let seen = || calls.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(wait_for(|| seen() >= 2), "한 줄과 끊김을 알림");
+        let ended = |p: &NowPlaying| {
+            p.watch_state()
+                .child
+                .as_mut()
+                .is_some_and(|c| !matches!(c.try_wait(), Ok(None)))
+        };
+        assert!(wait_for(|| ended(&player)), "가짜 stream 이 끝남");
+        let _ = player.now();
+        assert!(wait_for(|| seen() >= 4), "다시 띄운 stream 이 또 알림");
+
+        player.watch(None);
+        assert!(player.watch_state().child.is_none());
+        let before = seen();
+        let _ = player.now();
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(seen(), before, "안 보면 다시 띄우지 않음");
     }
 
     #[test]
