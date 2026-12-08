@@ -2,6 +2,7 @@
 
 mod audio;
 mod ble;
+mod choose;
 mod http;
 mod image;
 mod keychain;
@@ -16,6 +17,7 @@ mod process;
 mod runner;
 
 pub use ble::BleLinks;
+pub use choose::ChoosePlayer;
 pub use http::MacGet;
 pub use keychain::MacKeychain;
 pub use launch::MacLauncher;
