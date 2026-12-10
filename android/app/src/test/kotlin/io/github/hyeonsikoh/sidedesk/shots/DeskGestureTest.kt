@@ -129,11 +129,9 @@ class DeskGestureTest {
     }
 
     @Test
-    fun gearClosesThePickerWhenOpen() {
+    fun gearHidesWhilePicking() {
         show(ClockState(picking = true))
-        compose.onNodeWithTag(GEAR).performClick()
-        settle()
-        assertEquals(listOf("done"), calls)
+        compose.onNodeWithTag(GEAR).assertDoesNotExist()
     }
 
     @Test

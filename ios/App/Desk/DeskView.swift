@@ -139,10 +139,10 @@ struct DeskView: View {
                     Spacer()
                 }
             }
-            if home {
+            if home, !picking {
                 VStack {
                     HStack {
-                        GearButton(open: picking) { picking ? clock.done() : clock.pick() }
+                        GearButton { clock.pick() }
                         Spacer()
                     }
                     Spacer()
@@ -198,14 +198,13 @@ struct DeskView: View {
     }
 }
 
-/// 홈 판 왼쪽 위 설정 단추. 누르면 설정이 열리고, 열려 있으면 닫힌다.
+/// 홈 판 왼쪽 위 설정 단추. 누르면 설정이 열린다. 닫기는 설정의 완료 단추가 한다.
 private struct GearButton: View {
-    let open: Bool
     let action: () -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let ink = open ? palette.ink : palette.muted
+        let ink = palette.muted
         Button(action: action) {
             Canvas { context, size in
                 let r = min(size.width, size.height) / 2

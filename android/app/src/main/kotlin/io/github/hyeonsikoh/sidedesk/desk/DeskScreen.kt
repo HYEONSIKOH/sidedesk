@@ -244,10 +244,10 @@ const val BIG = "big"
 /** 홈 판의 설정 단추. 시험에서 찾는다. */
 const val GEAR = "gear"
 
-/** 홈 판 왼쪽 위 설정 단추. 누르면 설정이 열리고, 열려 있으면 닫힌다. */
+/** 홈 판 왼쪽 위 설정 단추. 누르면 설정이 열린다. 닫기는 설정의 완료 단추가 한다. */
 @Composable
-private fun Gear(open: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val ink = if (open) Palette.ink else Palette.muted
+private fun Gear(modifier: Modifier, onClick: () -> Unit) {
+    val ink = Palette.muted
     Box(
         modifier
             .testTag(GEAR)
@@ -362,7 +362,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
                 Text(it, color = Palette.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter))
             }
         }
-        if (home) Gear(picking, Modifier.align(Alignment.TopStart)) { if (picking) clock.actions.done() else clock.pick() }
+        if (home && !picking) Gear(Modifier.align(Alignment.TopStart), clock.pick)
         if (picking) Picker(clock.state, clock.actions, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), clock.rest, clock.restOpen)
         state.notice?.let { notice ->
             LaunchedEffect(notice) {
