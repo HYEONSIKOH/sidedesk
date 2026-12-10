@@ -12,7 +12,7 @@ use sidedesk_core::{
 use crate::port::{PendingAsk, Phase, Picked, SessionFacts};
 
 /// 질문이 뜬 뒤 기록이 따라올 때까지 기다리는 시간. 지나도 답변 대기가 아니면 터미널에서 답한 것으로 본다.
-const ASK_SETTLE: Duration = Duration::from_secs(3);
+const ASK_SETTLE: Duration = Duration::from_secs(5);
 /// 세션을 아직 못 찾은 질문을 들고 있는 시간
 const ASK_ORPHAN: Duration = Duration::from_secs(30);
 /// 폰에 보낼 수 있는 질문 크기. 넘으면 폰에 보내지 않고 터미널에 맡긴다.
@@ -427,6 +427,20 @@ fn judge(
 /// 폰 화면과 메시지 크기에 맞는 질문인지
 fn fits(ask: &PendingAsk) -> bool {
     let short = |text: &str| text.chars().count() <= MAX_TEXT;
+    // 답은 질문 글과 선택지 이름으로 맞추므로 겹치면 고를 수 없다.
+    let questions: HashSet<&str> = ask.questions.iter().map(|q| q.question.as_str()).collect();
+    if questions.len() != ask.questions.len()
+        || ask.questions.iter().any(|q| {
+            q.options
+                .iter()
+                .map(|o| o.label.as_str())
+                .collect::<HashSet<_>>()
+                .len()
+                != q.options.len()
+        })
+    {
+        return false;
+    }
     !ask.id.is_empty()
         && short(&ask.id)
         && (1..=MAX_QUESTIONS).contains(&ask.questions.len())
@@ -789,14 +803,14 @@ mod tests {
         let gone = book.apply(
             vec![fact("claude:s", Phase::Working, 0)],
             Some(vec![ask("q", "claude:s", 0)]),
-            at(2),
+            at(4),
             &c,
         );
         assert!(gone.is_empty());
         let gone = book.apply(
             vec![fact("claude:s", Phase::Working, 0)],
             Some(vec![ask("q", "claude:s", 0)]),
-            at(3),
+            at(5),
             &c,
         );
         assert_eq!(gone, ["q"]);
@@ -827,5 +841,14 @@ mod tests {
         );
         assert_eq!(gone, ["q"]);
         assert_eq!(shown(&mut book), Some(None));
+        let mut twins = ask("t", "claude:s", 0);
+        twins.questions[1].options[1].label = "단맛".into();
+        let gone = book.apply(
+            vec![fact("claude:s", Phase::Waiting, 0)],
+            Some(vec![twins]),
+            at(1),
+            &c,
+        );
+        assert_eq!(gone, ["t"], "선택지 이름이 겹치면 터미널에 맡긴다");
     }
 }

@@ -54,10 +54,20 @@ impl AskBox for FileAsks {
         let mut asks = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some(ASK) {
+            let id = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned);
+            let kind = path.extension().and_then(|e| e.to_str());
+            // 질문 파일 없이 남은 답(훅이 먼저 끝남)과 이상한 이름은 치운다.
+            let orphan = kind == Some(ANSWER)
+                && id
+                    .as_deref()
+                    .and_then(|id| self.path(id, ASK))
+                    .is_none_or(|ask| !ask.exists());
+            let stray = kind == Some(ASK) && !id.as_deref().is_some_and(valid_id);
+            if orphan || stray {
+                let _ = fs::remove_file(&path);
                 continue;
             }
-            let Some(id) = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned) else {
+            let (Some(ASK), Some(id)) = (kind, id) else {
                 continue;
             };
             let read = fs::read(&path)
@@ -162,7 +172,9 @@ fn now_millis() -> u64 {
 
 /// 다 쓴 뒤 이름을 바꿔, 읽는 쪽이 반쯤 쓴 파일을 보지 않게 한다.
 fn write_new(path: &Path, value: &Value) -> std::io::Result<()> {
-    let temporary = path.with_extension("tmp");
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = PathBuf::from(temporary);
     fs::write(&temporary, serde_json::to_vec(value).unwrap_or_default())?;
     fs::rename(&temporary, path)
 }
@@ -350,10 +362,14 @@ fn ours(value: &Value) -> impl Iterator<Item = &Value> {
         .filter(|hook| is_ours(hook))
 }
 
+/// 우리가 넣은 명령: SideDesk 실행 파일 경로 뒤에 ` claude-ask`
 fn is_ours(hook: &Value) -> bool {
     hook.get("command")
         .and_then(Value::as_str)
-        .is_some_and(|command| command.trim_end().ends_with(HOOK_WORD))
+        .is_some_and(|command| {
+            command.trim_end().ends_with(&format!(" {HOOK_WORD}"))
+                && command.to_lowercase().contains("sidedesk")
+        })
 }
 
 /// 우리 훅만 빼고, 그래서 비게 된 묶음과 목록도 뺀다.
@@ -445,6 +461,8 @@ mod tests {
         let asks = FileAsks::new(&dir);
         put_ask(&asks, "aaaaaaaaaaaaaaaa", now_millis() - 16 * 60 * 1000);
         fs::write(asks.dir.join("bbbbbbbbbbbbbbbb.ask"), "깨진").unwrap();
+        fs::write(asks.dir.join("bad.ask"), "{}").unwrap();
+        fs::write(asks.dir.join("cccccccccccccccc.answer"), "{}").unwrap();
         assert_eq!(asks.pending().unwrap(), vec![]);
         assert_eq!(fs::read_dir(&asks.dir).unwrap().count(), 0);
     }
@@ -457,7 +475,7 @@ mod tests {
         let theirs = json!({
             "model": "opus",
             "hooks": {
-                "PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}]}],
+                "PermissionRequest": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "mine"}, {"type": "command", "command": "my-claude-ask"}]}],
                 "Stop": [{"hooks": [{"type": "command", "command": "other"}]}]
             }
         });

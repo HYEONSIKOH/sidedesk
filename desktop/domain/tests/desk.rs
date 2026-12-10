@@ -1306,7 +1306,7 @@ fn a_question_goes_to_the_phone_and_its_answer_to_the_hook() {
         );
         // 터미널에서 답해 작업 중으로 바뀌면 남은 질문은 거둔다.
         asks.pending.lock().unwrap()[0].id = "q2".into();
-        asks.pending.lock().unwrap()[0].at = std::time::SystemTime::now() - Duration::from_secs(5);
+        asks.pending.lock().unwrap()[0].at = std::time::SystemTime::now() - Duration::from_secs(6);
         *log.0.lock().unwrap() = vec![session(Phase::Working, 0)];
         wait_for(|| asks.withdrawn.lock().unwrap().contains(&"q2".to_owned()));
     });
