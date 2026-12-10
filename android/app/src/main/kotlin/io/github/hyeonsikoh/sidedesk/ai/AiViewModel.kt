@@ -3,6 +3,9 @@ package io.github.hyeonsikoh.sidedesk.ai
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hyeonsikoh.sidedesk.link.AiAlert
+import io.github.hyeonsikoh.sidedesk.link.AiAsk
+import io.github.hyeonsikoh.sidedesk.link.AnswerAsk
+import io.github.hyeonsikoh.sidedesk.link.LinkOwner
 import io.github.hyeonsikoh.sidedesk.link.AiSession
 import io.github.hyeonsikoh.sidedesk.link.AiState
 import io.github.hyeonsikoh.sidedesk.link.ComputerLink
@@ -32,8 +35,25 @@ data class AiScreenState(
     /** 지금 알림이 30초 넘게 늦게 왔는지. 늦은 알림은 울리지도 깨우지도 않는다. */
     val alertLate: Boolean = false,
     val dimmed: Boolean = false,
+    /** 폰에서 답할 클로드 질문. 여럿이면 목록 맨 위 세션 것 */
+    val ask: AskView? = null,
 ) {
     val counts: ForgeCounts? get() = forge?.let { if (tab == ForgeTab.GitHub) it.github else it.gitlab }
+}
+
+/**
+ * 답할 질문과 지금까지 고른 것. picks 는 질문 글 → 고른 선택지.
+ * sending 이면 답을 보내고 결과를 기다리는 중, error 는 마지막 실패 이유.
+ */
+data class AskView(
+    val ask: AiAsk,
+    val title: String,
+    val picks: Map<String, Set<String>> = emptyMap(),
+    val sending: Boolean = false,
+    val error: String? = null,
+) {
+    /** 모든 질문에 하나 이상 골랐는지 */
+    val ready: Boolean get() = ask.questions.all { picks[it.question].orEmpty().isNotEmpty() }
 }
 
 /** 작업 중과 답변 대기는 큰 카드, 나머지는 작은 카드 */
@@ -42,6 +62,8 @@ fun AiSession.active() = state == AiState.Working || state == AiState.Waiting
 class AiViewModel(
     private val link: ComputerLink,
     private val buzzer: Buzzer,
+    /** 명령 번호. 앱을 다시 켜도 겹치지 않아야 한다. */
+    private val newCommandId: () -> Long = { 0L },
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AiScreenState())
@@ -49,6 +71,12 @@ class AiViewModel(
 
     private var lastBuzz = Long.MIN_VALUE / 2
     private var clearing: Job? = null
+
+    /** 이미 답을 넘긴 질문. 컴퓨터가 거둘 때까지 다시 보이지 않는다. */
+    private val answered = mutableSetOf<String>()
+
+    /** 결과를 기다리는 답 명령 번호 → 질문 묶음 id */
+    private val waitingAnswers = mutableMapOf<Long, String>()
 
     init {
         viewModelScope.launch {
@@ -59,7 +87,22 @@ class AiViewModel(
                         sessions = sorted(list),
                         busy = list.count(AiSession::active),
                         waiting = list.any { session -> session.state == AiState.Waiting },
+                        ask = nextAsk(sorted(list), it.ask),
                     )
+                }
+            }
+        }
+        viewModelScope.launch {
+            link.results.collect { result ->
+                val id = waitingAnswers.remove(result.commandId) ?: return@collect
+                if (result.ok) {
+                    answered += id
+                    _state.update { it.copy(ask = nextAsk(it.sessions, null)) }
+                } else {
+                    _state.update {
+                        val ask = it.ask
+                        if (ask?.ask?.id == id) it.copy(ask = ask.copy(sending = false, error = result.reason)) else it
+                    }
                 }
             }
         }
@@ -72,6 +115,51 @@ class AiViewModel(
     }
 
     fun selectTab(tab: ForgeTab) = _state.update { it.copy(tab = tab) }
+
+    /** 선택지를 누른다. 하나만 고르는 질문은 바꾸고, 여러 개 고르는 질문은 넣고 뺀다. */
+    fun pick(question: String, label: String) = _state.update { state ->
+        val view = state.ask ?: return@update state
+        if (view.sending) return@update state
+        val asked = view.ask.questions.firstOrNull { it.question == question } ?: return@update state
+        if (asked.options.none { it.label == label }) return@update state
+        val now = view.picks[question].orEmpty()
+        val next = when {
+            !asked.multi -> setOf(label)
+            label in now -> now - label
+            else -> now + label
+        }
+        state.copy(ask = view.copy(picks = view.picks + (question to next), error = null))
+    }
+
+    /** 고른 답을 보낸다. 모든 질문에 골라야 보낸다. */
+    fun send() {
+        val view = _state.value.ask ?: return
+        if (view.sending || !view.ready) return
+        buzzer.tap()
+        val command = AnswerAsk(
+            newCommandId(),
+            view.ask.id,
+            view.ask.questions.map { q ->
+                // 고른 순서가 아니라 선택지 순서로 보낸다.
+                q.question to q.options.map { it.label }.filter { it in view.picks[q.question].orEmpty() }
+            },
+        )
+        waitingAnswers[command.commandId] = view.ask.id
+        _state.update { it.copy(ask = view.copy(sending = true, error = null)) }
+        link.send(command)
+        viewModelScope.launch {
+            delay(LinkOwner.KILL_LIMIT_MILLIS)
+            link.giveUp(command.commandId)
+        }
+    }
+
+    /** 맨 위 세션의 답할 질문. 같은 질문이면 고른 것을 이어 간다. */
+    private fun nextAsk(sessions: List<AiSession>, current: AskView?): AskView? {
+        answered.retainAll(sessions.mapNotNull { it.ask?.id }.toSet())
+        val session = sessions.firstOrNull { it.ask != null && it.ask.id !in answered } ?: return null
+        val ask = session.ask ?: return null
+        return if (current?.ask?.id == ask.id) current.copy(ask = ask, title = session.title) else AskView(ask, session.title)
+    }
 
     /** 화면은 넘기지 않는다. 4초 동안 보이고, 늦게 온 알림은 깨우지 않는다. */
     private fun show(alert: AiAlert) {

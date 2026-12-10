@@ -64,7 +64,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.hyeonsikoh.sidedesk.link.AiQuestion
 import io.github.hyeonsikoh.sidedesk.link.AiSession
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import io.github.hyeonsikoh.sidedesk.link.AiState
 import io.github.hyeonsikoh.sidedesk.link.AiTool
 import io.github.hyeonsikoh.sidedesk.link.AlertKind
@@ -95,13 +100,26 @@ private fun toolText(tool: AiTool) = when (tool) {
     AiTool.Unknown -> null
 }
 
-/** AI 큰 화면. 위는 세션 카드, 아래는 GitHub/GitLab 숫자 */
+const val ASK = "ai-ask"
+const val ASK_SEND = "ai-ask-send"
+
+/** AI 큰 화면. 위는 세션 카드(답할 질문이 있으면 질문), 아래는 GitHub/GitLab 숫자 */
 @Composable
-fun AiBig(state: AiScreenState, now: Long, onTab: (ForgeTab) -> Unit, modifier: Modifier = Modifier) {
+fun AiBig(
+    state: AiScreenState,
+    now: Long,
+    onTab: (ForgeTab) -> Unit,
+    modifier: Modifier = Modifier,
+    onPick: (question: String, label: String) -> Unit = { _, _ -> },
+    onSend: () -> Unit = {},
+) {
     Track("ai-big")
     Column(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().alpha(if (state.dimmed) DIM else 1f)) {
-            if (state.sessions.isEmpty()) {
+            val ask = state.ask
+            if (ask != null) {
+                AskPanel(ask, enabled = !state.dimmed, onPick, onSend)
+            } else if (state.sessions.isEmpty()) {
                 if (state.busy != null) {
                     Text(
                         "실행 중인 AI 세션이 없습니다",
@@ -211,6 +229,125 @@ private fun SessionCard(session: AiSession, now: Long, highlight: Boolean, big: 
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** 클로드 선택지 질문. 고른 뒤 보내기를 누르면 컴퓨터의 클로드가 그 답으로 이어 간다. */
+@Composable
+private fun AskPanel(view: AskView, enabled: Boolean, onPick: (String, String) -> Unit, onSend: () -> Unit) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().testTag(ASK)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "질문",
+                color = Palette.ground,
+                fontSize = fit(12.dp),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.waiting).padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                view.title,
+                color = Palette.muted,
+                fontSize = fit(13.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                view.ask.questions.forEach { question ->
+                    Question(question, view.picks[question.question].orEmpty(), enabled && !view.sending, onPick)
+                }
+            }
+            if (scroll.canScrollForward) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(28.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.panel))),
+                )
+            }
+        }
+        view.error?.let {
+            Text(it, color = Palette.waiting, fontSize = fit(13.dp), maxLines = 2, modifier = Modifier.padding(top = 8.dp))
+        }
+        val can = enabled && view.ready && !view.sending
+        Box(
+            Modifier
+                .padding(top = 10.dp)
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Palette.accent)
+                .alpha(if (can) 1f else 0.45f)
+                .clickable(enabled = can, role = Role.Button, onClick = onSend)
+                .testTag(ASK_SEND),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (view.sending) "보내는 중" else "보내기",
+                color = Palette.panel,
+                fontSize = fit(15.dp),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Question(question: AiQuestion, picked: Set<String>, enabled: Boolean, onPick: (String, String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val note = listOf(question.header, if (question.multi) "여러 개 고르기" else "").filter { it.isNotEmpty() }.joinToString(", ")
+        if (note.isNotEmpty()) Text(note, color = Palette.muted, fontSize = fit(12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(question.question, color = Palette.ink, fontSize = fit(16.dp), fontWeight = FontWeight.SemiBold)
+        question.options.forEach { option ->
+            val on = option.label in picked
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(if (on) Palette.accent.copy(alpha = 0.14f).compositeOver(Palette.card) else Palette.card)
+                    .border(if (on) 1.5.dp else 1.dp, if (on) Palette.accent else Color.Transparent, shape)
+                    .semantics { selected = on }
+                    .clickable(enabled = enabled, role = if (question.multi) Role.Checkbox else Role.RadioButton) {
+                        onPick(question.question, option.label)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Mark(on, question.multi)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(option.label, color = Palette.ink, fontSize = fit(15.dp), fontWeight = FontWeight.Medium)
+                    if (option.description.isNotEmpty() && option.description != option.label) {
+                        Text(option.description, color = Palette.muted, fontSize = fit(12.dp), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 하나 고르기는 동그라미, 여러 개 고르기는 네모 */
+@Composable
+private fun Mark(on: Boolean, multi: Boolean) {
+    val shape = if (multi) RoundedCornerShape(5.dp) else CircleShape
+    Box(
+        Modifier
+            .size(20.dp)
+            .clip(shape)
+            .background(if (on) Palette.accent else Color.Transparent)
+            .border(1.5.dp, if (on) Palette.accent else Palette.muted, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (on) Text("✓", color = Palette.panel, fontSize = fit(12.dp), fontWeight = FontWeight.Bold)
     }
 }
 

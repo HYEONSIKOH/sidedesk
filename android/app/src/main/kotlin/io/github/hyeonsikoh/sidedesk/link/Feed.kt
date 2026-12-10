@@ -33,7 +33,17 @@ data class AiSession(
     val state: AiState,
     val since: Long,
     val open: Boolean,
+    /** 폰에서 답할 수 있는 클로드 선택지 질문. 답변 대기일 때만 온다. */
+    val ask: AiAsk? = null,
 )
+
+/** 한 번에 답하는 선택지 질문 묶음 */
+data class AiAsk(val id: String, val questions: List<AiQuestion>)
+
+/** multi 면 여러 개 고를 수 있다. */
+data class AiQuestion(val question: String, val header: String, val options: List<AiOption>, val multi: Boolean)
+
+data class AiOption(val label: String, val description: String)
 
 enum class AlertKind { Unknown, Done, Waiting }
 
@@ -98,6 +108,9 @@ data class KillCommand(override val commandId: Long, val pid: Int, val startedAt
 
 /** book 은 목록을 받을 때 온 그 컴퓨터의 장부 번호다. LinkOwner 가 채운다. */
 data class RunShortcut(override val commandId: Long, val shortcutId: Int, val book: Long = 0) : Command
+
+/** 질문마다 고른 선택지. 질문 순서대로 */
+data class AnswerAsk(override val commandId: Long, val askId: String, val answers: List<Pair<String, List<String>>>) : Command
 
 enum class MusicPlayer { None, Music, Spotify, System }
 

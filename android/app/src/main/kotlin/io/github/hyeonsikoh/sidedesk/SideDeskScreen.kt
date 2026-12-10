@@ -124,7 +124,7 @@ private fun Desk(m: Models, restState: RestState) {
         ClockPart(clockState, m.wall, m.clock::pick, m.clock::nextFace, m.clock::previousFace, pick, notice, panel)
     }
     val aiState = m.ai.state.collectAsStateWithLifecycle().value
-    val aiPart = remember(aiState) { AiPart(aiState, m.ai::selectTab) }
+    val aiPart = remember(aiState) { AiPart(aiState, pick = m.ai::pick, send = m.ai::send, selectTab = m.ai::selectTab) }
     val keysState = m.shortcuts.state.collectAsStateWithLifecycle().value
     val keysPart = remember(keysState) { ShortcutPart(keysState, m.shortcuts::press) }
     val musicActions = remember { MusicActions(m.music::playPause, m.music::next, m.music::previous, m.music::dragVolume, m.music::releaseVolume) }
