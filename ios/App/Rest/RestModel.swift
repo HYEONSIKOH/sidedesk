@@ -20,6 +20,7 @@ enum KeepOn: String, CaseIterable, Sendable {
 enum RestAfter: String, CaseIterable, Sendable {
     case one = "One"
     case five = "Five"
+    case ten = "Ten"
     case fifteen = "Fifteen"
     case never = "Never"
 
@@ -27,6 +28,7 @@ enum RestAfter: String, CaseIterable, Sendable {
         switch self {
         case .one: "1분"
         case .five: "5분"
+        case .ten: "10분"
         case .fifteen: "15분"
         case .never: "안 함"
         }
@@ -36,6 +38,7 @@ enum RestAfter: String, CaseIterable, Sendable {
         switch self {
         case .one: .seconds(60)
         case .five: .seconds(300)
+        case .ten: .seconds(600)
         case .fifteen: .seconds(900)
         case .never: nil
         }
@@ -92,7 +95,7 @@ final class RestModel {
     init(settings: any Settings) {
         self.settings = settings
         keepOn = KeepOn(rawValue: settings.keepOn ?? "") ?? .charging
-        restAfter = RestAfter(rawValue: settings.restAfter ?? "") ?? .five
+        restAfter = RestAfter(rawValue: settings.restAfter ?? "") ?? .ten
         wakeOnAlert = settings.wakeOnAlert
         vibration = Vibration(rawValue: settings.vibration ?? "") ?? .normal
     }

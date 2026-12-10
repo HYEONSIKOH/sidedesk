@@ -20,7 +20,7 @@ enum class Hold { Picking, Confirm, Pairing, NoFocus }
 data class RestState(
     val resting: Boolean = false,
     val keepOn: KeepOn = KeepOn.Charging,
-    val restAfter: RestAfter = RestAfter.Five,
+    val restAfter: RestAfter = RestAfter.Ten,
     val wakeOnAlert: Boolean = false,
     val vibration: Vibration = Vibration.Normal,
     /** 쉬는 화면에 어둡게 보이는 알림 */
@@ -35,7 +35,7 @@ class RestViewModel(private val settings: Settings, alerts: Flow<AiScreenState>)
     private val _state = MutableStateFlow(
         RestState(
             keepOn = KeepOn.entries.firstOrNull { it.name == settings.keepOn } ?: KeepOn.Charging,
-            restAfter = RestAfter.entries.firstOrNull { it.name == settings.restAfter } ?: RestAfter.Five,
+            restAfter = RestAfter.entries.firstOrNull { it.name == settings.restAfter } ?: RestAfter.Ten,
             wakeOnAlert = settings.wakeOnAlert,
             vibration = Vibration.entries.firstOrNull { it.name == settings.vibration } ?: Vibration.Normal,
         ),

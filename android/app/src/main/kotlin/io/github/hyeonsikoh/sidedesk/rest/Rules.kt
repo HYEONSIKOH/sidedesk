@@ -9,6 +9,7 @@ enum class KeepOn(val label: String) { Always("늘"), Charging("충전 중일 �
 enum class RestAfter(val label: String, val millis: Long?) {
     One("1분", 60_000),
     Five("5분", 300_000),
+    Ten("10분", 600_000),
     Fifteen("15분", 900_000),
     Never("안 함", null),
 }
