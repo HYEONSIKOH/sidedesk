@@ -1,5 +1,7 @@
 package io.github.hyeonsikoh.sidedesk.desk
 
+import androidx.compose.foundation.LocalIndication
+import io.github.hyeonsikoh.sidedesk.ui.GlassPress
 import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
 import io.github.hyeonsikoh.sidedesk.ui.LocalGround
 import io.github.hyeonsikoh.sidedesk.ui.MiniName
@@ -167,7 +169,7 @@ fun DeskScreen(
     onModal: (Boolean?) -> Unit = {},
 ) {
     val shown = state.asking?.let(::killConfirm) ?: modal
-    CompositionLocalProvider(LocalGround provides remember { GroundSpot() }) {
+    CompositionLocalProvider(LocalGround provides remember { GroundSpot() }, LocalIndication provides GlassPress) {
     Box(Modifier.fillMaxSize().glassGround()) {
         Content(state, clock, ai, shortcuts, music, actions, Modifier.behindModal(shown != null))
         AlertBanner(ai.state, Modifier.align(Alignment.TopCenter).safeDrawingPadding())
@@ -310,7 +312,7 @@ private fun SmallTiles(state: DeskState, screens: List<Screen>, parts: Parts, ac
     val done = clock.actions.done
     val show = actions.show
     val press = remember(tile, done, show) {
-        Screen.entries.associateWith { screen -> tile.clickable { done(); show(screen) } }
+        Screen.entries.associateWith { screen -> tile.clip(RoundedCornerShape(20.dp)).clickable { done(); show(screen) } }
     }
     screens.forEach { screen ->
         val pressed = press.getValue(screen)

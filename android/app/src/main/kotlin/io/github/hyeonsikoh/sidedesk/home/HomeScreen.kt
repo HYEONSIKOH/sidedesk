@@ -1,5 +1,6 @@
 package io.github.hyeonsikoh.sidedesk.home
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import io.github.hyeonsikoh.sidedesk.ui.GlassPress
 import io.github.hyeonsikoh.sidedesk.ui.Palette
 import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
 import io.github.hyeonsikoh.sidedesk.ui.LocalGround
@@ -40,7 +42,7 @@ fun HomeScreen(state: HomeState, onAnswer: (Boolean) -> Unit) {
         lightColorScheme(primary = p.accent, onPrimary = p.panel, surface = p.ground, onSurface = p.ink)
     }
     MaterialTheme(colorScheme = colors) {
-        CompositionLocalProvider(LocalGround provides remember { GroundSpot() }) {
+        CompositionLocalProvider(LocalGround provides remember { GroundSpot() }, LocalIndication provides GlassPress) {
         Surface(Modifier.fillMaxSize().glassGround(), color = Color.Transparent) {
             Box(Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.glass(RoundedCornerShape(28.dp)).padding(28.dp), contentAlignment = Alignment.Center) {
