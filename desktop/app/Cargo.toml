@@ -19,7 +19,7 @@ path = "src/cli.rs"
 sidedesk-core = { path = "../../core" }
 sidedesk-domain = { path = "../domain" }
 sidedesk-link = { path = "../link" }
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 sidedesk-weather = { path = "../weather" }
 sidedesk-window = { path = "../window" }
 

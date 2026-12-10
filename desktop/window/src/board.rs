@@ -80,6 +80,12 @@ pub trait AppInstall: Send + Sync {
 /// 화면에 JSON 을 보내는 함수
 type Listener = Box<dyn Fn(String) + Send>;
 
+/// 클로드 코드 선택지 질문을 폰에서 답하게 하는 훅 켜고 끄기
+pub trait ClaudeAnswers: Send + Sync {
+    fn on(&self) -> bool;
+    fn set(&self, on: bool) -> Result<(), String>;
+}
+
 pub struct Board {
     state: Mutex<State>,
     computer: Computer,
@@ -89,6 +95,7 @@ pub struct Board {
     code_wait: Duration,
     weather: Option<&'static dyn WeatherSetup>,
     install: Option<&'static dyn AppInstall>,
+    claude: Option<&'static dyn ClaudeAnswers>,
     /// 키 저장과 지우기를 한 줄로 세운다. 키체인이 사람에게 물어도 화면 상태 잠금은 잡지 않는다.
     key_io: Mutex<()>,
 }
@@ -108,6 +115,7 @@ impl Board {
             code_wait: CODE_WAIT,
             weather: None,
             install: None,
+            claude: None,
             key_io: Mutex::new(()),
         }
     }
@@ -121,6 +129,12 @@ impl Board {
     /// 안드로이드 기기에 앱 설치. 없으면 설치 버튼이 보이지 않는다.
     pub fn with_install(mut self, install: &'static dyn AppInstall) -> Self {
         self.install = Some(install);
+        self
+    }
+
+    /// 일반 칸의 "폰에서 클로드 질문 답하기". 없으면 그 줄이 보이지 않는다.
+    pub fn with_claude(mut self, claude: &'static dyn ClaudeAnswers) -> Self {
+        self.claude = Some(claude);
         self
     }
 
@@ -208,6 +222,16 @@ impl Board {
             "weather" => self.choose_weather(&value),
             "kma-key" => self.put_key(value),
             "kma-key-clear" => self.clear_key(),
+            "claude-answers" => {
+                if let Some(claude) = self.claude
+                    && let Err(error) = claude.set(value == "true")
+                {
+                    self.lock().notice = Some(Notice {
+                        text: error,
+                        good: false,
+                    });
+                }
+            }
             _ => return,
         }
         self.publish();
@@ -576,6 +600,13 @@ impl Board {
             ("weather", self.weather_json(&state)),
             ("problems", json::array(Self::problems(&state))),
             ("canInstall", self.install.is_some().to_string()),
+            (
+                "claudeAnswers",
+                match self.claude {
+                    Some(claude) => claude.on().to_string(),
+                    None => "null".to_owned(),
+                },
+            ),
         ])
     }
 
@@ -1386,6 +1417,62 @@ mod tests {
         });
         thread::sleep(Duration::from_millis(30));
         assert!(setup.saved.lock().unwrap().is_none());
+    }
+
+    struct Claude {
+        on: Mutex<bool>,
+        fail: bool,
+    }
+
+    impl ClaudeAnswers for Claude {
+        fn on(&self) -> bool {
+            *self.on.lock().unwrap()
+        }
+        fn set(&self, on: bool) -> Result<(), String> {
+            if self.fail {
+                return Err("클로드 설정 파일을 읽지 못했습니다".into());
+            }
+            *self.on.lock().unwrap() = on;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn claude_answers_turn_on_and_off() {
+        let (board, _) = weather_board();
+        assert!(board.snapshot().contains(r#""claudeAnswers":null"#));
+        for fail in [false, true] {
+            let claude: &'static Claude = Box::leak(Box::new(Claude {
+                on: Mutex::new(false),
+                fail,
+            }));
+            let board: &'static Board = Box::leak(Box::new(
+                Board::new(
+                    Computer {
+                        name: "맥".into(),
+                        version: "0.1.0".into(),
+                        key: [7; KEY_LEN],
+                    },
+                    Box::leak(Box::<MemoryKeys>::default()),
+                    Box::leak(Box::<PairRequests>::default()),
+                )
+                .with_claude(claude),
+            ));
+            assert!(board.snapshot().contains(r#""claudeAnswers":false"#));
+            board.command(r#"{"claude-answers":true}"#);
+            if fail {
+                assert!(board.snapshot().contains(r#""claudeAnswers":false"#));
+                assert!(
+                    board
+                        .snapshot()
+                        .contains("클로드 설정 파일을 읽지 못했습니다")
+                );
+            } else {
+                assert!(board.snapshot().contains(r#""claudeAnswers":true"#));
+                board.command(r#"{"claude-answers":false}"#);
+                assert!(!claude.on());
+            }
+        }
     }
 
     /// 느린 CI 서버를 생각해 5ms 씩 최대 20초 기다린다.

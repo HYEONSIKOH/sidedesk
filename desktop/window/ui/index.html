@@ -85,6 +85,14 @@
         <p class="hint" id="weather-hint">기기의 대략적인 위치(소수 첫째 자리)를 고른 제공처로 보냅니다. 기상청 키가 없거나 받지 못하면 Open-Meteo 로 받습니다.</p>
         <p class="hint" id="weather-off" hidden>윈도우에서는 아직 날씨를 받지 않습니다.</p>
       </dd>
+      <dt id="claude-label" hidden>클로드 질문</dt>
+      <dd id="claude-row" hidden>
+        <div class="segment" role="radiogroup" aria-label="폰에서 클로드 질문 답하기">
+          <button role="radio" data-claude="false">끔</button>
+          <button role="radio" data-claude="true">켬</button>
+        </div>
+        <p class="hint">켜면 클로드 코드가 선택지 질문을 띄울 때 폰에서도 골라 답할 수 있습니다. 클로드 설정(~/.claude/settings.json)에 훅 한 줄을 넣고, 끄면 그 줄만 뺍니다.</p>
+      </dd>
       <dt id="music-label" hidden>음악</dt>
       <dd id="music-row" hidden>
         <p class="hint bad" id="music-problem"></p>

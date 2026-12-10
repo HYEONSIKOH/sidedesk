@@ -1,3 +1,4 @@
+mod asks;
 mod prefs;
 mod shortcuts_file;
 mod store;
@@ -50,6 +51,10 @@ pub fn cli() -> ExitCode {
     finish(match command.as_deref() {
         Some("pair") => pair(),
         Some("run") => run(),
+        // 클로드 코드 훅. 사람이 부르는 명령이 아니라 사용법에는 넣지 않는다.
+        Some(asks::HOOK_WORD) => store::folder()
+            .map_err(|e| e.0)
+            .and_then(|folder| asks::hook(&folder)),
         _ => Err(USAGE.to_owned()),
     })
 }
@@ -172,6 +177,8 @@ fn hub(folder: &Path) -> (Hub, Arc<WeatherPrefs>, Help) {
         ),
         None => hub,
     };
+    // 클로드 선택지 질문을 폰에서 답한다(설정 창에서 훅을 켠 경우).
+    let hub = hub.with_asks(Box::new(asks::FileAsks::new(folder)));
     let launcher = Arc::new(MacLauncher::new(
         std::env::var_os("HOME")
             .map(std::path::PathBuf::from)
@@ -323,6 +330,8 @@ fn hub(folder: &Path) -> (Hub, Arc<WeatherPrefs>, Help) {
         ),
         None => hub,
     };
+    // 클로드 선택지 질문을 폰에서 답한다(설정 창에서 훅을 켠 경우).
+    let hub = hub.with_asks(Box::new(asks::FileAsks::new(folder)));
     let launcher = Arc::new(WindowsLauncher::default());
     let deck = sidedesk_domain::Deck::new(Box::new(ShortcutsFile::new(folder)), launcher.clone());
     let jukebox = sidedesk_domain::Jukebox::new(
@@ -493,6 +502,11 @@ fn window() -> Result<(), String> {
     let mut board = Board::new(computer, keys, requests).with_weather(prefs);
     if let Some(apk) = bundled_apk() {
         board = board.with_install(Box::leak(Box::new(ApkInstall(apk))));
+    }
+    if let Some(claude) = asks::claude_hook() {
+        // 켜 둔 채 앱을 옮겼으면 훅 경로를 고친다.
+        claude.refresh();
+        board = board.with_claude(Box::leak(Box::new(claude)));
     }
     let board: &'static Board = Box::leak(Box::new(board));
     let context: &'static Context = Box::leak(Box::new(Context {
