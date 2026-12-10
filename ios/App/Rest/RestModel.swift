@@ -9,7 +9,7 @@ enum KeepOn: String, CaseIterable, Sendable {
 
     var label: String {
         switch self {
-        case .always: "늘"
+        case .always: "항상"
         case .charging: "충전 중"
         case .never: "안 함"
         }
@@ -45,7 +45,7 @@ enum RestAfter: String, CaseIterable, Sendable {
     }
 }
 
-/// "늘 켜 두기"여도 충전 중이 아니고 이보다 낮으면 풂
+/// "항상 켜 두기"여도 충전 중이 아니고 이보다 낮으면 풂
 let lowBattery = 15
 
 /// percent 가 nil(모름, 시뮬레이터)이면 100 으로 본다(안드로이드와 같음).

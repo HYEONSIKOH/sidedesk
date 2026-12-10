@@ -3,7 +3,7 @@ package io.github.hyeonsikoh.sidedesk.rest
 import io.github.hyeonsikoh.sidedesk.link.AlertKind
 
 /** 앱이 앞에 있을 때 화면을 켜 둘지 */
-enum class KeepOn(val label: String) { Always("늘"), Charging("충전 중일 때만"), Never("안 함") }
+enum class KeepOn(val label: String) { Always("항상"), Charging("충전 중일 때만"), Never("안 함") }
 
 /** 손을 안 댄 뒤 쉴 때까지. null 은 쉬지 않음 */
 enum class RestAfter(val label: String, val millis: Long?) {
@@ -22,7 +22,7 @@ enum class Vibration(val label: String, val amplitude: Int) {
     Strong("강하게", 255),
 }
 
-/** "늘 켜 두기"여도 충전 중이 아니고 이보다 낮으면 풂 */
+/** "항상 켜 두기"여도 충전 중이 아니고 이보다 낮으면 풂 */
 const val LOW_BATTERY = 15
 
 /** 끈적 배터리 방송 값에서 충전 여부. 가득 찬 채 꽂혀 있어도 충전 중으로 본다. */
