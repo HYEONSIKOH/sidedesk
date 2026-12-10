@@ -411,6 +411,60 @@ pub struct AiSessionInfo {
     pub state: AiState,
     pub since: u64,
     pub open: bool,
+    /// 폰에서 답할 수 있는 선택지 질문
+    pub ask: Option<AiAskInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AiAskInfo {
+    pub id: String,
+    pub questions: Vec<AiQuestionInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AiQuestionInfo {
+    pub question: String,
+    pub header: String,
+    pub options: Vec<AiOptionInfo>,
+    pub multi: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AiOptionInfo {
+    pub label: String,
+    pub description: String,
+}
+
+/// 질문 하나에 고른 선택지
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct AiAnswerInfo {
+    pub question: String,
+    pub labels: Vec<String>,
+}
+
+impl From<crate::AiAsk> for AiAskInfo {
+    fn from(a: crate::AiAsk) -> Self {
+        Self {
+            id: a.id,
+            questions: a
+                .questions
+                .into_iter()
+                .map(|q| AiQuestionInfo {
+                    question: q.question,
+                    header: q.header,
+                    options: q
+                        .options
+                        .into_iter()
+                        .map(|o| AiOptionInfo {
+                            label: o.label,
+                            description: o.description,
+                        })
+                        .collect(),
+                    multi: q.multi,
+                })
+                .collect(),
+        }
+    }
 }
 
 impl From<crate::AiSession> for AiSessionInfo {
@@ -423,6 +477,7 @@ impl From<crate::AiSession> for AiSessionInfo {
             state: AiState::from_wire(s.state),
             since: s.since,
             open: s.open,
+            ask: s.ask.map(Into::into),
         }
     }
 }
@@ -708,6 +763,26 @@ impl PhoneSession {
         }))?)
     }
 
+    /// 선택지 질문에 답한다. ask_id 는 세션에 온 질문 묶음의 id. 결과는 `CommandResult` 로 온다.
+    pub fn answer_ask(
+        &self,
+        request_id: u64,
+        ask_id: String,
+        answers: Vec<AiAnswerInfo>,
+    ) -> Result<(), LinkError> {
+        Ok(self.lock().send(Body::AnswerAsk(crate::AnswerAsk {
+            request_id,
+            ask_id,
+            answers: answers
+                .into_iter()
+                .map(|a| crate::AiAnswer {
+                    question: a.question,
+                    labels: a.labels,
+                })
+                .collect(),
+        }))?)
+    }
+
     /// 사람이 한 번 더 확인한 뒤에 부른다. 결과는 `CommandResult` 로 온다.
     pub fn kill_process(
         &self,
@@ -944,6 +1019,18 @@ mod tests {
                 state: 42,
                 since: 5,
                 open: true,
+                ask: Some(crate::AiAsk {
+                    id: "q1".into(),
+                    questions: vec![crate::AiQuestion {
+                        question: "어느 쪽?".into(),
+                        header: "방식".into(),
+                        options: vec![crate::AiOption {
+                            label: "가".into(),
+                            description: "설명".into(),
+                        }],
+                        multi: true,
+                    }],
+                }),
             }],
         }))
         .unwrap();
@@ -972,6 +1059,10 @@ mod tests {
         assert_eq!(items[0].tool, AiTool::Codex);
         // 모르는 상태 값은 Unknown
         assert_eq!(items[0].state, AiState::Unknown);
+        let ask = items[0].ask.clone().expect("질문이 와야 함");
+        assert_eq!(ask.id, "q1");
+        assert!(ask.questions[0].multi);
+        assert_eq!(ask.questions[0].options[0].label, "가");
         assert!(matches!(
             session.next_event(),
             Some(PhoneEvent::AiAlert { value }) if value.kind == AiAlertKind::Waiting && value.at == 9
@@ -988,6 +1079,31 @@ mod tests {
                 gitlab: None,
             })
         );
+    }
+
+    #[test]
+    fn answers_go_out() {
+        let (session, mut c) = ready();
+        session
+            .answer_ask(
+                7,
+                "q1".into(),
+                vec![AiAnswerInfo {
+                    question: "어느 쪽?".into(),
+                    labels: vec!["가".into(), "나".into()],
+                }],
+            )
+            .unwrap();
+        c.feed(&session.take_output()).unwrap();
+        assert!(std::iter::from_fn(|| c.next_event()).any(|e| e
+            == Event::Message(Body::AnswerAsk(crate::AnswerAsk {
+                request_id: 7,
+                ask_id: "q1".into(),
+                answers: vec![crate::AiAnswer {
+                    question: "어느 쪽?".into(),
+                    labels: vec!["가".into(), "나".into()],
+                }],
+            }))));
     }
 
     #[test]
