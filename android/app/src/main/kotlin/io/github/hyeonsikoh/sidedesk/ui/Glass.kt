@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,6 +59,8 @@ fun DrawScope.drawGround(colors: Colors, area: Size) {
     drawRect(colors.ground, size = area)
     if (!colors.glass) return
     val unit = maxOf(area.width, area.height)
+    // 바탕 자리를 아직 모르면(첫 그리기) 색 덩어리는 건너뛴다. 반지름 0 은 그라데이션이 받지 않는다.
+    if (unit <= 0f) return
     (if (colors.dark) DarkBlobs else LightBlobs).forEach { blob ->
         val center = Offset(blob.x * area.width, blob.y * area.height)
         val radius = blob.r * unit
@@ -94,14 +97,9 @@ fun Modifier.glass(shape: Shape, tint: Color = Color.Transparent): Modifier {
     var at by remember { mutableStateOf(Offset.Zero) }
     return onGloballyPositioned { at = it.positionInRoot() }
         .clip(shape)
-        .drawBehind {
-            val offset = at - spot.origin
-            scale(LENS, LENS, pivot = center) {
-                translate(-offset.x, -offset.y) { drawGround(colors, spot.size) }
-            }
-            drawRect(if (colors.dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.4f))
-            if (tint.alpha > 0f) drawRect(tint)
-            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = if (colors.dark) 0.1f else 0.3f), 0.45f to Color.Transparent))
+        .drawWithCache {
+            // 붓과 테두리 모양은 크기가 바뀔 때만 다시 만든다.
+            val sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = if (colors.dark) 0.1f else 0.3f), 0.45f to Color.Transparent)
             val rim = Brush.verticalGradient(
                 listOf(
                     Color.White.copy(alpha = if (colors.dark) 0.38f else 0.95f),
@@ -109,7 +107,19 @@ fun Modifier.glass(shape: Shape, tint: Color = Color.Transparent): Modifier {
                     Color.White.copy(alpha = if (colors.dark) 0.14f else 0.45f),
                 ),
             )
-            drawOutline(shape.createOutline(size, layoutDirection, this), rim, style = Stroke(RIM.toPx() * 2))
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val film = if (colors.dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.4f)
+            val stroke = Stroke(RIM.toPx() * 2)
+            onDrawBehind {
+                val offset = at - spot.origin
+                scale(LENS, LENS, pivot = center) {
+                    translate(-offset.x, -offset.y) { drawGround(colors, spot.size) }
+                }
+                drawRect(film)
+                if (tint.alpha > 0f) drawRect(tint)
+                drawRect(sheen)
+                drawOutline(outline, rim, style = stroke)
+            }
         }
 }
 

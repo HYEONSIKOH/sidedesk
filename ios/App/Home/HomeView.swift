@@ -63,6 +63,5 @@ struct HomeView: View {
             }
             .tint(palette.accent)
         }
-        .padding(24)
     }
 }

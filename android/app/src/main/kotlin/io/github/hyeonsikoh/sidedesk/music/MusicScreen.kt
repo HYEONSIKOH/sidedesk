@@ -255,7 +255,7 @@ fun PlayButton(playing: Boolean, enabled: Boolean, diameter: Dp, onClick: () -> 
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(diameter).clip(CircleShape).background((if (filled) Palette.accent else Palette.card).copy(alpha = fade)),
+            Modifier.size(diameter).clip(CircleShape).background((if (filled) Palette.accent else Palette.card).let { it.copy(alpha = it.alpha * fade) }),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(diameter * 0.4f).rotate(turn - if (playing) 0f else 90f)) {

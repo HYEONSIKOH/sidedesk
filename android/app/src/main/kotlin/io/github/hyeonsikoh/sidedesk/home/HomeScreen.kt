@@ -14,7 +14,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import io.github.hyeonsikoh.sidedesk.ui.Palette
+import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
+import io.github.hyeonsikoh.sidedesk.ui.LocalGround
 import io.github.hyeonsikoh.sidedesk.ui.glass
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import io.github.hyeonsikoh.sidedesk.ui.glassGround
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -36,6 +40,7 @@ fun HomeScreen(state: HomeState, onAnswer: (Boolean) -> Unit) {
         lightColorScheme(primary = p.accent, onPrimary = p.panel, surface = p.ground, onSurface = p.ink)
     }
     MaterialTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalGround provides remember { GroundSpot() }) {
         Surface(Modifier.fillMaxSize().glassGround(), color = Color.Transparent) {
             Box(Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.glass(RoundedCornerShape(28.dp)).padding(28.dp), contentAlignment = Alignment.Center) {
@@ -69,6 +74,7 @@ fun HomeScreen(state: HomeState, onAnswer: (Boolean) -> Unit) {
                 }
             }
             }
+        }
         }
     }
 }
