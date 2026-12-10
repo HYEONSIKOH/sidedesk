@@ -1,6 +1,7 @@
 package io.github.hyeonsikoh.sidedesk.desk
 
 import androidx.compose.foundation.LocalIndication
+import io.github.hyeonsikoh.sidedesk.clock.SettingsPage
 import io.github.hyeonsikoh.sidedesk.ui.GlassPress
 import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
 import io.github.hyeonsikoh.sidedesk.ui.LocalGround
@@ -86,7 +87,6 @@ import io.github.hyeonsikoh.sidedesk.shortcut.ShortcutTile
 import io.github.hyeonsikoh.sidedesk.clock.HomeBig
 import io.github.hyeonsikoh.sidedesk.clock.HomeTile
 import io.github.hyeonsikoh.sidedesk.clock.PickActions
-import io.github.hyeonsikoh.sidedesk.clock.Picker
 import io.github.hyeonsikoh.sidedesk.clock.rememberNow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -150,10 +150,8 @@ class ClockPart(
     val actions: PickActions,
     /** 블루투스를 쓸 수 없는 이유. USB 는 된다. */
     val notice: String? = null,
-    /** 고르기 판의 쉬기 설정 */
+    /** 설정 화면의 화면 켜짐과 진동 */
     val rest: RestPanel? = null,
-    /** 고르기 판을 쉬기 설정부터 열지(그림 시험용) */
-    val restOpen: Boolean = false,
 )
 
 @Composable
@@ -357,7 +355,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
             .padding(14.dp),
     ) {
         when (state.big) {
-            Screen.Home -> HomeBigNow(clock)
+            Screen.Home -> if (picking) SettingsPage(clock.state, clock.actions, clock.rest) else HomeBigNow(clock)
             Screen.Ai -> AiBigNow(ai, clock.now)
             Screen.Perf -> PerfScreen(state, Modifier.dim(state.dimmed))
             Screen.Processes -> ProcessScreen(state, actions, Modifier.dim(state.dimmed))
@@ -370,7 +368,6 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
             }
         }
         if (home && !picking) Gear(Modifier.align(Alignment.TopStart), clock.pick)
-        if (picking) Picker(clock.state, clock.actions, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), clock.rest, clock.restOpen)
         state.notice?.let { notice ->
             LaunchedEffect(notice) {
                 delay(4_000)

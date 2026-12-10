@@ -70,7 +70,6 @@ import io.github.hyeonsikoh.sidedesk.ui.Palette
 import io.github.hyeonsikoh.sidedesk.ui.Theme
 import io.github.hyeonsikoh.sidedesk.ui.fit
 import io.github.hyeonsikoh.sidedesk.rest.RestPanel
-import io.github.hyeonsikoh.sidedesk.rest.RestSettings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableStateOf
 import io.github.hyeonsikoh.sidedesk.ui.glass
@@ -533,60 +532,3 @@ class PickActions(
     val done: () -> Unit,
 )
 
-/** 길게 누르면 뜨는 고르기 줄. 모양 다섯, 테마 둘, 쉬기 설정, 완료 */
-@Composable
-fun Picker(clock: ClockState, actions: PickActions, modifier: Modifier, rest: RestPanel? = null, restOpen: Boolean = false) {
-    var resting by remember { mutableStateOf(restOpen) }
-    Column(
-        modifier
-            .glass(RoundedCornerShape(22.dp))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (resting && rest != null) {
-            RestSettings(rest, Modifier.heightIn(max = 180.dp))
-        } else {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Face.entries.forEach { face -> Chip(face.label, face == clock.face) { actions.setFace(face) } }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!resting) {
-                Chip("라이트", clock.theme == Theme.Light) { actions.setTheme(Theme.Light) }
-                Spacer(Modifier.width(6.dp))
-                Chip("다크", clock.theme == Theme.Dark) { actions.setTheme(Theme.Dark) }
-                Spacer(Modifier.width(6.dp))
-            }
-            if (rest != null) Chip(if (resting) "모양" else "쉬기", false) { resting = !resting }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "완료",
-                color = Palette.panel,
-                fontSize = fit(14.dp),
-                maxLines = 1,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Palette.accent)
-                    .clickable(onClick = actions.done)
-                    .padding(horizontal = 20.dp, vertical = 9.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (on) Palette.panel else Palette.ink,
-        fontSize = fit(13.dp),
-        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (on) Palette.accent else Palette.card)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
-}

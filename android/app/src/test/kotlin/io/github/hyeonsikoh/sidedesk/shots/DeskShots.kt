@@ -207,7 +207,6 @@ class DeskShots(private val device: String, private val width: Int, private val 
         keys: ShortcutState = KEYS,
         music: MusicState = SONG,
         rest: RestState? = null,
-        restOpen: Boolean = false,
         now: Long = NOW,
     ) {
         current = {
@@ -216,10 +215,10 @@ class DeskShots(private val device: String, private val width: Int, private val 
                 Box(Modifier.requiredSize(width.dp, height.dp).testTag(SHOT)) {
                     SideDeskTheme(theme) {
                         Zoomed {
-                            val panel = RestPanel(rest ?: RestState(), canSetStrength = !restOpen || theme == Theme.Dark, {}, {}, {}, {})
+                            val panel = RestPanel(rest ?: RestState(), canSetStrength = theme == Theme.Dark, {}, {}, {}, {})
                             DeskScreen(
                                 desk,
-                                ClockPart(clock, { now }, {}, {}, {}, PICK, rest = panel, restOpen = restOpen),
+                                ClockPart(clock, { now }, {}, {}, {}, PICK, rest = panel),
                                 NONE,
                                 AiPart(ai) {},
                                 ShortcutPart(keys) {},
@@ -278,7 +277,6 @@ class DeskShots(private val device: String, private val width: Int, private val 
             shot("rest-edge", theme, desk(), clock(Face.Digits, theme), rest = RestState(resting = true), now = EDGE)
             shot("rest-edge-overview", theme, desk(), clock(Face.Overview, theme), rest = RestState(resting = true), now = EDGE)
             shot("rest-edge-calendar", theme, desk(), clock(Face.Calendar, theme), rest = RestState(resting = true), now = EDGE)
-            shot("home-picking-rest", theme, desk(), clock(Face.Digits, theme, picking = true), restOpen = true)
             shot("home-ai-idle", theme, desk(), clock(theme = theme), ai = AiScreenState(sessions = emptyList(), busy = 0))
             shot("processes", theme, desk(Screen.Processes), clock(theme = theme))
         }
@@ -286,11 +284,11 @@ class DeskShots(private val device: String, private val width: Int, private val 
 
     @Test
     fun largeText() {
-        // 쉬는 화면과 쉬기 설정 판은 가장 낮은 접은 가로에서도 본다(검증 1차 5).
+        // 쉬는 화면과 설정 화면은 가장 낮은 접은 가로에서도 본다(검증 1차 5).
         if (device == "folded-landscape") {
             for (scale in listOf(1.3f, 2.0f)) {
                 shot("font$scale-rest-edge", Theme.Dark, desk(), clock(Face.Overview, Theme.Dark), scale, rest = RestState(resting = true), now = EDGE)
-                shot("font$scale-home-picking-rest", Theme.Dark, desk(), clock(Face.Digits, Theme.Dark, picking = true), scale, restOpen = true)
+                shot("font$scale-home-picking", Theme.Dark, desk(), clock(Face.Digits, Theme.Dark, picking = true), scale)
             }
         }
         if (!device.endsWith("portrait") || device.startsWith("unfolded")) return
@@ -301,7 +299,6 @@ class DeskShots(private val device: String, private val width: Int, private val 
             shot("font$scale-perf", Theme.Dark, desk(Screen.Perf), clock(theme = Theme.Dark), scale)
             shot("font$scale-ai", Theme.Dark, desk(Screen.Ai), clock(theme = Theme.Dark), scale)
             shot("font$scale-rest-edge", Theme.Dark, desk(), clock(Face.Weather, Theme.Dark), scale, rest = RestState(resting = true), now = EDGE)
-            shot("font$scale-home-picking-rest", Theme.Dark, desk(), clock(Face.Digits, Theme.Dark, picking = true), scale, restOpen = true)
             shot("font$scale-music", Theme.Dark, desk(Screen.Music), clock(theme = Theme.Dark), scale)
             shot("font$scale-keys-named", Theme.Dark, desk(Screen.Shortcuts), clock(theme = Theme.Dark), scale, keys = KEYS.copy(items = KEYS.items!!.map { it.copy(name = it.name.ifEmpty { "이름" }) }))
             shot("font$scale-home-ai-alert", Theme.Dark, desk(), clock(theme = Theme.Dark), scale, AI.copy(alert = ALERT))
