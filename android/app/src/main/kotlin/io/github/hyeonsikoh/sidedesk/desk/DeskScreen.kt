@@ -14,6 +14,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -236,6 +241,34 @@ internal val NARROW = 96.dp
 /** 큰 화면 판. 시험에서 찾는다. */
 const val BIG = "big"
 
+/** 홈 판의 설정 단추. 시험에서 찾는다. */
+const val GEAR = "gear"
+
+/** 홈 판 왼쪽 위 설정 단추. 누르면 설정이 열리고, 열려 있으면 닫힌다. */
+@Composable
+private fun Gear(open: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val ink = if (open) Palette.ink else Palette.muted
+    Box(
+        modifier
+            .testTag(GEAR)
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "설정" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val r = size.minDimension / 2
+            repeat(8) { i ->
+                rotate(i * 45f) {
+                    drawLine(ink, Offset(center.x, center.y - r * 0.62f), Offset(center.x, center.y - r * 0.92f), strokeWidth = r * 0.3f, cap = StrokeCap.Round)
+                }
+            }
+            drawCircle(ink, r * 0.45f, style = Stroke(r * 0.28f))
+        }
+    }
+}
+
 /** 끊기면 컴퓨터에서 온 값만 흐리게 한다. 시계는 흐리지 않는다. */
 private fun Modifier.dim(dimmed: Boolean) = alpha(if (dimmed) 0.4f else 1f)
 
@@ -329,6 +362,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
                 Text(it, color = Palette.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter))
             }
         }
+        if (home) Gear(picking, Modifier.align(Alignment.TopStart)) { if (picking) clock.actions.done() else clock.pick() }
         if (picking) Picker(clock.state, clock.actions, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), clock.rest, clock.restOpen)
         state.notice?.let { notice ->
             LaunchedEffect(notice) {

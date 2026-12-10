@@ -27,6 +27,7 @@ import io.github.hyeonsikoh.sidedesk.shortcut.ShortcutState
 import io.github.hyeonsikoh.sidedesk.clock.Face
 import io.github.hyeonsikoh.sidedesk.clock.PickActions
 import io.github.hyeonsikoh.sidedesk.desk.BIG
+import io.github.hyeonsikoh.sidedesk.desk.GEAR
 import io.github.hyeonsikoh.sidedesk.desk.ClockPart
 import io.github.hyeonsikoh.sidedesk.desk.DeskActions
 import io.github.hyeonsikoh.sidedesk.desk.DeskScreen
@@ -117,6 +118,28 @@ class DeskGestureTest {
         compose.onNodeWithTag(BIG).performTouchInput { longClick() }
         settle()
         assertEquals(listOf("pick"), calls)
+    }
+
+    @Test
+    fun gearOpensThePicker() {
+        show(ClockState())
+        compose.onNodeWithTag(GEAR).performClick()
+        settle()
+        assertEquals(listOf("pick"), calls)
+    }
+
+    @Test
+    fun gearClosesThePickerWhenOpen() {
+        show(ClockState(picking = true))
+        compose.onNodeWithTag(GEAR).performClick()
+        settle()
+        assertEquals(listOf("done"), calls)
+    }
+
+    @Test
+    fun gearIsOnlyOnHome() {
+        show(ClockState(), big = Screen.Perf)
+        compose.onNodeWithTag(GEAR).assertDoesNotExist()
     }
 
     @Test

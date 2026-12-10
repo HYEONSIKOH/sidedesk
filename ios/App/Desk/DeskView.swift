@@ -139,6 +139,15 @@ struct DeskView: View {
                     Spacer()
                 }
             }
+            if home {
+                VStack {
+                    HStack {
+                        GearButton(open: picking) { picking ? clock.done() : clock.pick() }
+                        Spacer()
+                    }
+                    Spacer()
+                }
+            }
             if picking {
                 VStack {
                     Spacer()
@@ -186,6 +195,37 @@ struct DeskView: View {
                 if desk.big == .home { clock.pick() }
             }
         )
+    }
+}
+
+/// 홈 판 왼쪽 위 설정 단추. 누르면 설정이 열리고, 열려 있으면 닫힌다.
+private struct GearButton: View {
+    let open: Bool
+    let action: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let ink = open ? palette.ink : palette.muted
+        Button(action: action) {
+            Canvas { context, size in
+                let r = min(size.width, size.height) / 2
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                for i in 0..<8 {
+                    let angle = Double(i) * .pi / 4
+                    var tooth = Path()
+                    tooth.move(to: CGPoint(x: center.x + r * 0.62 * sin(angle), y: center.y - r * 0.62 * cos(angle)))
+                    tooth.addLine(to: CGPoint(x: center.x + r * 0.92 * sin(angle), y: center.y - r * 0.92 * cos(angle)))
+                    context.stroke(tooth, with: .color(ink), style: StrokeStyle(lineWidth: r * 0.3, lineCap: .round))
+                }
+                let ring = Path(ellipseIn: CGRect(x: center.x - r * 0.45, y: center.y - r * 0.45, width: r * 0.9, height: r * 0.9))
+                context.stroke(ring, with: .color(ink), lineWidth: r * 0.28)
+            }
+            .frame(width: 22, height: 22)
+            .frame(width: 40, height: 40)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("설정")
     }
 }
 
