@@ -120,17 +120,31 @@ struct MusicCommand: Sendable, Equatable {
     var level: Int = 0
 }
 
+/// 질문마다 고른 선택지. 질문 순서대로
+struct AnswerAsk: Sendable, Equatable {
+    var commandId: UInt64
+    var askId: String
+    var answers: [AiAnswer]
+}
+
+struct AiAnswer: Sendable, Equatable {
+    var question: String
+    var labels: [String]
+}
+
 /// 컴퓨터에 보내는 명령. 번호마다 한 번만 실행되고 결과가 하나 온다.
 enum Command: Sendable, Equatable {
     case kill(KillCommand)
     case shortcut(RunShortcut)
     case music(MusicCommand)
+    case answer(AnswerAsk)
 
     var commandId: UInt64 {
         switch self {
         case .kill(let command): command.commandId
         case .shortcut(let command): command.commandId
         case .music(let command): command.commandId
+        case .answer(let command): command.commandId
         }
     }
 }
@@ -153,9 +167,30 @@ struct AiSession: Sendable, Equatable, Identifiable {
     var state: AiState
     var since: Int64
     var open: Bool
+    /// 폰에서 답할 수 있는 클로드 선택지 질문. 답변 대기일 때만 온다.
+    var ask: AiAsk? = nil
 
     /// 작업 중과 답변 대기는 큰 카드
     var active: Bool { state == .working || state == .waiting }
+}
+
+/// 한 번에 답하는 선택지 질문 묶음
+struct AiAsk: Sendable, Equatable {
+    var id: String
+    var questions: [AiQuestion]
+}
+
+/// multi 면 여러 개 고를 수 있다.
+struct AiQuestion: Sendable, Equatable {
+    var question: String
+    var header: String
+    var options: [AiOption]
+    var multi: Bool
+}
+
+struct AiOption: Sendable, Equatable {
+    var label: String
+    var description: String
 }
 
 enum AlertKind: Sendable, Equatable {

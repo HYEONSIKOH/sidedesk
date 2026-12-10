@@ -50,6 +50,65 @@ struct AiModelTests {
         #expect(cleared == 1)
     }
 
+    private func asked(_ askId: String = "q1") -> AiSession {
+        var s = session("wait", .waiting, since: 7)
+        s.ask = AiAsk(id: askId, questions: [
+            AiQuestion(question: "색?", header: "색", options: [AiOption(label: "빨강", description: ""), AiOption(label: "파랑", description: "")], multi: false),
+            AiQuestion(question: "과일?", header: "과일", options: [AiOption(label: "사과", description: ""), AiOption(label: "배", description: ""), AiOption(label: "자두", description: "")], multi: true),
+        ])
+        return s
+    }
+
+    @Test func picksAndSendsAnAnswerInOptionOrder() {
+        var next: UInt64 = 40
+        let ai = AiModel(link: link, buzzer: buzzer, newCommandId: { defer { next += 1 }; return next })
+        link.feed.sessions = [session("work", .working, since: 9), asked()]
+        #expect(ai.ask?.ask.id == "q1")
+        #expect(ai.ask?.ready == false)
+        ai.send()
+        #expect(link.sent.isEmpty, "다 고르기 전에는 보내지 않는다")
+        ai.pick("색?", "빨강")
+        ai.pick("색?", "파랑")
+        ai.pick("과일?", "자두")
+        ai.pick("과일?", "사과")
+        ai.pick("과일?", "배")
+        ai.pick("과일?", "배")
+        ai.pick("과일?", "없는 것")
+        #expect(ai.ask?.picks == ["색?": ["파랑"], "과일?": ["자두", "사과"]])
+        ai.send()
+        ai.send()
+        #expect(link.sent == [.answer(AnswerAsk(commandId: 40, askId: "q1", answers: [
+            AiAnswer(question: "색?", labels: ["파랑"]), AiAnswer(question: "과일?", labels: ["사과", "자두"]),
+        ]))])
+        #expect(ai.ask?.sending == true)
+        link.feed.emit(CommandResult(commandId: 40, ok: true))
+        #expect(ai.ask == nil, "답한 질문은 바로 감춘다")
+        link.feed.sessions = [asked("q2")]
+        #expect(ai.ask?.ask.id == "q2")
+    }
+
+    @Test func aFailedAnswerCanBeSentAgain() {
+        let ai = AiModel(link: link, buzzer: buzzer, newCommandId: { 40 })
+        link.feed.sessions = [asked()]
+        ai.pick("색?", "빨강")
+        ai.pick("과일?", "배")
+        ai.send()
+        link.feed.emit(CommandResult(commandId: 40, ok: false, reason: "이미 답했거나 사라진 질문입니다"))
+        #expect(ai.ask?.sending == false)
+        #expect(ai.ask?.error == "이미 답했거나 사라진 질문입니다")
+        #expect(ai.ask?.picks["색?"] == ["빨강"])
+        ai.send()
+        #expect(link.sent.count == 2)
+    }
+
+    @Test func aQuestionAnsweredOnTheComputerGoesAway() {
+        let ai = AiModel(link: link, buzzer: buzzer)
+        link.feed.sessions = [asked()]
+        ai.pick("색?", "빨강")
+        link.feed.sessions = [session("wait", .working, since: 8)]
+        #expect(ai.ask == nil)
+    }
+
     @Test func forgeTabsAndText() {
         let ai = AiModel(link: link, buzzer: buzzer)
         link.feed.forge = Forge(github: ForgeCounts(state: .ok, reviews: 1, mine: 2, notices: 60), gitlab: ForgeCounts(state: .missing, reviews: 0, mine: 0, notices: 0))

@@ -111,6 +111,16 @@ final class BridgeSession: CoreSession {
         }
     }
 
+    func answerAsk(requestId: UInt64, askId: String, answers: [AiAnswer]) throws {
+        try CoreErrors.wrap {
+            try session.answerAsk(
+                requestId: requestId,
+                askId: askId,
+                answers: answers.map { AiAnswerInfo(question: $0.question, labels: $0.labels) }
+            )
+        }
+    }
+
     func killProcess(requestId: UInt64, pid: Int32, startedAt: Int64) throws {
         try CoreErrors.wrap {
             try session.killProcess(requestId: requestId, pid: UInt32(bitPattern: pid), startedAt: UInt64(max(0, startedAt)))
@@ -213,7 +223,20 @@ final class BridgeSession: CoreSession {
         case .done: .done
         default: .unknown
         }
-        return AiSession(id: it.id, tool: tool, title: it.title, project: it.project, state: state, since: Int64(clamping: it.since), open: it.open)
+        let ask = it.ask.map { ask in
+            AiAsk(id: ask.id, questions: ask.questions.map { q in
+                AiQuestion(
+                    question: q.question,
+                    header: q.header,
+                    options: q.options.map { AiOption(label: $0.label, description: $0.description) },
+                    multi: q.multi
+                )
+            })
+        }
+        return AiSession(
+            id: it.id, tool: tool, title: it.title, project: it.project, state: state,
+            since: Int64(clamping: it.since), open: it.open, ask: ask
+        )
     }
 
     /// 받은 적 없는 쪽은 모름으로 둔다.
