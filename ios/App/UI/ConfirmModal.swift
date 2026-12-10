@@ -74,8 +74,7 @@ struct ConfirmModal: View {
         }
         .padding(24)
         .frame(maxWidth: 400)
-        .background(RoundedRectangle(cornerRadius: 28).fill(palette.raised))
-        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Color.white.opacity(0.06), lineWidth: 1))
+        .glass(RoundedRectangle(cornerRadius: 28))
         // 판 안을 누르면 닫히지 않게 막는다.
         .contentShape(RoundedRectangle(cornerRadius: 28))
         .onTapGesture {}

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import io.github.hyeonsikoh.sidedesk.link.NowPlaying
 import io.github.hyeonsikoh.sidedesk.ui.Palette
 import io.github.hyeonsikoh.sidedesk.ui.fit
+import io.github.hyeonsikoh.sidedesk.ui.glass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -367,10 +368,10 @@ fun MusicTile(state: MusicState, nowMs: Long, actions: MusicActions, modifier: M
         MiniTile(modifier, first = { size -> MiniName("음악", size) }, second = { MiniLabel("재생 중인 곡 없음") })
         return
     }
-    Box(modifier.clip(RoundedCornerShape(20.dp)).background(Palette.side)) {
+    Box(modifier.glass(RoundedCornerShape(20.dp))) {
         MiniTile(
             Modifier.fillMaxSize().alpha(if (state.dimmed) DIM else 1f),
-            background = Palette.side,
+            background = Color.Transparent,
             first = { size ->
                 PlayButton(state.playing, enabled = !state.dimmed && now.canPlay, diameter = (if (size.low) 30 else 36).dp * size.scale, onClick = actions.playPause, filled = false)
             },

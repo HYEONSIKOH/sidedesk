@@ -77,12 +77,14 @@ val LocalMiniScale = compositionLocalOf { 1f }
 @Composable
 fun MiniTile(
     modifier: Modifier,
-    background: Color = Palette.side,
+    /** null 이면 유리 판. 바깥이 이미 판이면 Color.Transparent */
+    background: Color? = null,
     behind: @Composable BoxScope.() -> Unit = {},
     first: @Composable (MiniSize) -> Unit,
     second: @Composable (MiniSize) -> Unit,
 ) {
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(20.dp)).background(background)) {
+    val shape = RoundedCornerShape(20.dp)
+    BoxWithConstraints(if (background == null) modifier.glass(shape) else modifier.clip(shape).background(background)) {
         val size = MiniSize.of(maxWidth.value, maxHeight.value)
         behind()
         CompositionLocalProvider(LocalMiniScale provides size.scale) {

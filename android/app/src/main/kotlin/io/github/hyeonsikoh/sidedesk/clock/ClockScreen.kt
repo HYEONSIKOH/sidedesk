@@ -73,6 +73,7 @@ import io.github.hyeonsikoh.sidedesk.rest.RestPanel
 import io.github.hyeonsikoh.sidedesk.rest.RestSettings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableStateOf
+import io.github.hyeonsikoh.sidedesk.ui.glass
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.Locale
@@ -538,8 +539,7 @@ fun Picker(clock: ClockState, actions: PickActions, modifier: Modifier, rest: Re
     var resting by remember { mutableStateOf(restOpen) }
     Column(
         modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(Palette.raised)
+            .glass(RoundedCornerShape(22.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

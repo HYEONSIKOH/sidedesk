@@ -321,8 +321,7 @@ struct AiTile: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .background(RoundedRectangle(cornerRadius: 20).fill(busy > 0 || alert != nil ? palette.hot : palette.side))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .glass(RoundedRectangle(cornerRadius: 20), tint: busy > 0 || alert != nil ? palette.hot : nil)
         .scaleEffect(pulse)
         .onChange(of: alert?.id) { _, id in
             guard id != nil else { return }

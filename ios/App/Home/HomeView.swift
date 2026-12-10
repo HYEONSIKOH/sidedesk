@@ -7,7 +7,8 @@ struct HomeView: View {
 
     var body: some View {
         ZStack {
-            palette.ground.ignoresSafeArea()
+            Ground()
+            Group {
             if let code = model.pairingCode {
                 pairing(code)
             } else {
@@ -32,8 +33,11 @@ struct HomeView: View {
                             .padding(.top, 16)
                     }
                 }
-                .padding(24)
             }
+            }
+            .padding(28)
+            .glass(RoundedRectangle(cornerRadius: 28))
+            .padding(24)
         }
     }
 

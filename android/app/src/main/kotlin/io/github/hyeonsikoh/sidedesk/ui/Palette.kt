@@ -28,20 +28,23 @@ data class Colors(
     val digitTop: Color,
     val digitBottom: Color,
     val dark: Boolean,
+    /** 판을 유리로 그릴지. 쉬는 화면은 끈다. */
+    val glass: Boolean = true,
 )
 
 val DarkColors = Colors(
-    ground = Color(0xFF15181C),
+    ground = Color(0xFF101317),
     panel = Color(0xFF22272E),
-    card = Color(0xFF2C323A),
+    // 유리 판 안의 칸은 비치도록 반투명 흰색
+    card = Color(0x17FFFFFF),
     raised = Color(0xFF353C45),
-    side = Color(0xFF1D2127),
-    liquid = Color(0xFF33475A),
+    side = Color(0x0FFFFFFF),
+    liquid = Color(0x598FAECB),
     accent = Color(0xFF8FAECB),
     ink = Color(0xFFDCE1E7),
     muted = Color(0xFF8B939E),
     danger = Color(0xFFE5484D),
-    hot = Color(0xFF2B3744),
+    hot = Color(0x388FAECB),
     waiting = Color(0xFFE0A458),
     digitTop = Color(0xFFD3DEE9),
     digitBottom = Color(0xFF7D93AB),
@@ -49,17 +52,17 @@ val DarkColors = Colors(
 )
 
 val LightColors = Colors(
-    ground = Color(0xFFE6E9ED),
+    ground = Color(0xFFE4E9EF),
     panel = Color(0xFFF6F7F9),
-    card = Color(0xFFE5E9EE),
+    card = Color(0x8CFFFFFF),
     raised = Color(0xFFFFFFFF),
-    side = Color(0xFFF1F3F6),
-    liquid = Color(0xFFCBD8E4),
+    side = Color(0x66FFFFFF),
+    liquid = Color(0x4D4F7090),
     accent = Color(0xFF4F7090),
     ink = Color(0xFF2C333C),
     muted = Color(0xFF6E7783),
     danger = Color(0xFFD93D42),
-    hot = Color(0xFFDCE4EC),
+    hot = Color(0x2E4F7090),
     waiting = Color(0xFFB7791F),
     digitTop = Color(0xFF7F97B0),
     digitBottom = Color(0xFFAABCCE),
@@ -81,6 +84,7 @@ val RestColors = DarkColors.copy(
     waiting = Color(0xFF3A3F46),
     digitTop = Color(0xFF3A3F46),
     digitBottom = Color(0xFF3A3F46),
+    glass = false,
 )
 
 val LocalPalette = staticCompositionLocalOf { DarkColors }

@@ -1,5 +1,7 @@
 package io.github.hyeonsikoh.sidedesk.desk
 
+import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
+import io.github.hyeonsikoh.sidedesk.ui.LocalGround
 import io.github.hyeonsikoh.sidedesk.ui.MiniName
 import io.github.hyeonsikoh.sidedesk.ui.MiniNum
 import io.github.hyeonsikoh.sidedesk.ui.MiniLabel
@@ -93,6 +95,8 @@ import io.github.hyeonsikoh.sidedesk.ui.Confirm
 import io.github.hyeonsikoh.sidedesk.ui.ConfirmModal
 import io.github.hyeonsikoh.sidedesk.ui.Palette
 import io.github.hyeonsikoh.sidedesk.ui.fit
+import io.github.hyeonsikoh.sidedesk.ui.glass
+import io.github.hyeonsikoh.sidedesk.ui.glassGround
 import io.github.hyeonsikoh.sidedesk.ui.longPressAnywhere
 import io.github.hyeonsikoh.sidedesk.ui.behindModal
 import kotlinx.coroutines.delay
@@ -163,7 +167,8 @@ fun DeskScreen(
     onModal: (Boolean?) -> Unit = {},
 ) {
     val shown = state.asking?.let(::killConfirm) ?: modal
-    Box(Modifier.fillMaxSize().background(Palette.ground)) {
+    CompositionLocalProvider(LocalGround provides remember { GroundSpot() }) {
+    Box(Modifier.fillMaxSize().glassGround()) {
         Content(state, clock, ai, shortcuts, music, actions, Modifier.behindModal(shown != null))
         AlertBanner(ai.state, Modifier.align(Alignment.TopCenter).safeDrawingPadding())
         ConfirmModal(
@@ -172,6 +177,7 @@ fun DeskScreen(
             onDismiss = { if (state.asking != null) actions.cancel() else onModal(null) },
             onCancel = { if (state.asking != null) actions.cancel() else onModal(false) },
         )
+    }
     }
 }
 
@@ -333,8 +339,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
     Box(
         modifier
             .testTag(BIG)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Palette.panel)
+            .glass(RoundedCornerShape(28.dp))
             // 옆으로 밀면 다음 화면, 고르는 중이면 다음 모양. 밀기가 시작되면 길게 누르기는 취소된다.
             .pointerInput(picking) {
                 var moved = 0f
