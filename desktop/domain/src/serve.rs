@@ -39,6 +39,9 @@ pub enum Ended {
     Yielded,
 }
 
+/// 등록을 마친 뒤 마지막 답이 폰에 닿도록 닫기 전에 기다리는 시간
+const PAIRED_LINGER: Duration = Duration::from_secs(2);
+
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ServeError {
     #[error(transparent)]
@@ -233,6 +236,14 @@ fn run(
         }
         if pairing && session.is_ready() {
             conn.send(&session.take_output())?;
+            // 바로 닫으면 블루투스는 마지막 답이 폰에 닿기 전에 끊길 수 있다.
+            // 폰이 닫거나 잠깐 지날 때까지 기다린다(폰은 그 답을 받아야 등록을 마친다).
+            let until = Instant::now() + PAIRED_LINGER;
+            while Instant::now() < until && !stop.load(Ordering::Relaxed) {
+                if matches!(conn.receive(&mut buffer), Ok(Received::Closed) | Err(_)) {
+                    break;
+                }
+            }
             return Ok(Ended::Paired);
         }
         if stop.load(Ordering::Relaxed) {
