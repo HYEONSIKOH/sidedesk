@@ -268,7 +268,14 @@ fn run(
         match conn.receive(&mut buffer)? {
             Received::Bytes(count) => {
                 heard = Instant::now();
-                session.feed(&buffer[..count])?;
+                if let Err(error) = session.feed(&buffer[..count]) {
+                    if error == SessionError::NotPaired
+                        && let Some(key) = session.peer_key()
+                    {
+                        context.report.note(id, Note::Stranger { key });
+                    }
+                    return Err(error.into());
+                }
                 if confirming.get()
                     && let Some(key) = peer
                 {

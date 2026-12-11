@@ -105,6 +105,7 @@ impl Report for Terminal {
             Note::Paired { .. } => println!("{phone}: 등록함"),
             Note::Lost(reason) => eprintln!("{phone}: {reason}"),
             Note::Refused(reason) => eprintln!("{phone}: {reason}. 기기를 다시 꽂을 때까지 기다림"),
+            Note::Stranger { .. } => {}
         }
     }
 }

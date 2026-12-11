@@ -607,8 +607,11 @@ fn a_stranger_is_refused_once_and_left_alone() {
     assert_eq!(links.connects.load(Ordering::Relaxed), 1);
     let notes = world.notes.0.lock().unwrap();
     assert!(
-        matches!(&notes[..], [(_, Note::Refused(_)), ..]),
-        "{notes:?}"
+        matches!(
+            &notes[..],
+            [(_, Note::Stranger { .. }), (_, Note::Refused(_)), ..]
+        ),
+        "등록 안 된 폰의 키를 알린 뒤 거절: {notes:?}"
     );
 }
 
