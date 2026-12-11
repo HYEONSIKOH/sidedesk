@@ -361,13 +361,8 @@ impl Board {
     fn start_pairing(&'static self, id: &str) {
         let round = {
             let mut state = self.lock();
-            // 등록은 USB 로만 한다.
-            if state.pairing.is_some()
-                || !state
-                    .attached
-                    .iter()
-                    .any(|phone| phone.id == id && phone.link == Link::Usb)
-            {
+            // 등록은 지금 보이는 기기(USB, 블루투스)에만 한다.
+            if state.pairing.is_some() || !state.attached.iter().any(|phone| phone.id == id) {
                 return;
             }
             state.rounds += 1;
@@ -484,11 +479,14 @@ impl Board {
                 ("reason", json::optional(reason)),
             ])
         });
-        // 블루투스 기기는 등록된 것만 위 등록 줄에 보인다.
+        // 등록된 블루투스 기기는 위 등록 줄에 보이고, 여기에는 등록 안 된 블루투스 기기만 더한다.
+        let marks: Vec<_> = trusted.iter().map(|paired| beacon(&paired.key)).collect();
         let attached = state
             .attached
             .iter()
-            .filter(|phone| phone.link == Link::Usb)
+            .filter(|phone| {
+                phone.link == Link::Usb || phone.beacon.is_some_and(|mark| !marks.contains(&mark))
+            })
             .map(|phone| {
                 let (status, reason) = match (&phone.blocked, state.status.get(&phone.id)) {
                     (Some(reason), _) => ("blocked", Some(reason.as_str())),
@@ -528,6 +526,7 @@ impl Board {
                     ("status", json::text(status)),
                     ("reason", json::optional(reason)),
                     ("paired", paired.to_string()),
+                    ("link", json::text(&phone.link.to_string())),
                 ])
             });
         let pairing = state.pairing.as_ref().map_or_else(
@@ -1067,7 +1066,7 @@ mod tests {
     }
 
     #[test]
-    fn a_registered_phone_shows_bluetooth_and_strangers_stay_hidden() {
+    fn a_registered_phone_shows_bluetooth_and_a_stranger_can_be_registered() {
         let (board, keys, _) = board();
         keys.trust([1; KEY_LEN], "SM A716S", "a").unwrap();
         board.phones(
@@ -1086,10 +1085,27 @@ mod tests {
             snapshot.contains(r#""serial":"a""#),
             "블루투스여도 저장한 일련번호를 보임"
         );
+        let attached = snapshot.split(r#""attached":"#).nth(1).unwrap();
         assert!(
-            snapshot.contains(r#""attached":[]"#),
-            "등록 안 된 블루투스 기기는 숨김"
+            attached.contains(r#""id":"ble:2""#),
+            "등록 안 된 블루투스 기기는 등록할 수 있게 보임"
         );
+        assert!(
+            !attached.contains(r#""id":"ble:1""#),
+            "등록된 기기는 위 등록 줄에만"
+        );
+    }
+
+    #[test]
+    fn pairing_over_bluetooth_from_the_window() {
+        let (board, _, requests) = board();
+        board.phones(BLE, &[air([9; KEY_LEN])]);
+        board.command(r#"{"pair":"ble:1"}"#);
+        assert!(
+            requests.is_asked("ble:1"),
+            "블루투스 기기도 창에서 등록을 시작함"
+        );
+        assert!(board.snapshot().contains(r#""status":"pairing""#));
     }
 
     #[test]

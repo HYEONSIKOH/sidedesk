@@ -891,6 +891,29 @@ fn bluetooth_ignores_an_unregistered_beacon() {
 }
 
 #[test]
+fn bluetooth_pairs_an_unregistered_phone_when_asked() {
+    let stranger = Identity::generate();
+    let public = stranger.public;
+    let world = World::new(Vec::new(), Some(true));
+    let mut air = Switch::new(Link::Ble, ble(&public), stranger, Vec::new());
+    air.says = PhoneSays::Yes;
+    run_links(&[&air], &world, || {
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(
+            air.connects.load(Ordering::Relaxed),
+            0,
+            "누르기 전에는 붙지 않음"
+        );
+        world.requests.ask("ble:1");
+        wait_for(|| !world.computer.trusted.lock().unwrap().is_empty());
+    });
+    let trusted = world.computer.trusted.lock().unwrap();
+    assert_eq!(trusted.len(), 1, "블루투스로 짝을 맺어 키를 저장함");
+    assert_eq!(trusted[0].key, public);
+    assert!(!world.requests.is_asked("ble:1"), "요청은 한 번 쓰고 지움");
+}
+
+#[test]
 fn bluetooth_reports_busy_when_the_phone_drops_it_at_ready() {
     let phone_key = Identity::generate();
     let public = phone_key.public;

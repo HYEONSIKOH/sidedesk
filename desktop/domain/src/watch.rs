@@ -143,27 +143,40 @@ fn trusted_keys(context: &Context) -> Vec<[u8; KEY_LEN]> {
         .unwrap_or_default()
 }
 
-/// 블루투스 기기 하나. 등록 확인과 USB 확인을 시도할 때마다 한다. 짝 맺기는 하지 않는다.
+/// 블루투스 기기 하나. 등록 확인과 USB 확인을 시도할 때마다 한다.
+/// 등록 안 된 기기는 창에서 등록을 눌렀을 때만 붙어 짝을 맺는다.
 fn keep_ble(links: &dyn PhoneLinks, context: &Context, phone: &Phone, quit: &AtomicBool) {
     let id = phone.id.as_str();
     let mut last_failure = None;
     while !quit.load(Ordering::Relaxed) {
-        let Some(key) = registered_key(context, phone) else {
-            rest(quit, RETRY);
-            continue;
+        let pairing = match registered_key(context, phone) {
+            // USB 로 붙어 있거나, 주소가 바뀌기 전 블루투스 연결이 아직 살아 있으면 기다린다.
+            Some(key)
+                if context.active.holds(key, Link::Usb) || context.active.holds(key, Link::Ble) =>
+            {
+                rest(quit, RETRY);
+                continue;
+            }
+            Some(_) => false,
+            None if context.requests.is_asked(id) => true,
+            None => {
+                rest(quit, RETRY);
+                continue;
+            }
         };
-        // USB 로 붙어 있거나, 주소가 바뀌기 전 블루투스 연결이 아직 살아 있으면 기다린다.
-        if context.active.holds(key, Link::Usb) || context.active.holds(key, Link::Ble) {
-            rest(quit, RETRY);
-            continue;
-        }
         let mut wait = RETRY;
         match links.connect(id) {
             Ok(mut conn) => {
                 last_failure = None;
-                match serve(phone, conn.as_mut(), context, false, quit) {
+                // 요청은 접속이 된 뒤에 꺼낸다. 그 사이 창에서 그만두면 붙지 않고 다시 기다린다.
+                if pairing && !context.requests.take(id) {
+                    continue;
+                }
+                match serve(phone, conn.as_mut(), context, pairing, quit) {
                     Ok(Ended::Stopped) => return,
-                    Ok(Ended::Paired | Ended::Yielded) => {}
+                    // 짝을 맺었으니 저장한 키로 바로 다시 붙는다.
+                    Ok(Ended::Paired) => continue,
+                    Ok(Ended::Yielded) => {}
                     Ok(Ended::Closed) => context.report.note(id, Note::Lost("끊김".to_owned())),
                     Err(ServeError::Busy) => {
                         context
@@ -173,9 +186,12 @@ fn keep_ble(links: &dyn PhoneLinks, context: &Context, phone: &Phone, quit: &Ato
                     }
                     Err(error) if error.is_final() => {
                         context.report.note(id, Note::Refused(error.to_string()));
-                        // 블루투스에는 짝 맺기 요청이 없으므로, 등록 목록이 바뀔 때까지 기다린다.
+                        // 등록 목록이 바뀌거나 창에서 등록을 다시 누를 때까지 기다린다.
                         let before = trusted_keys(context);
-                        while !quit.load(Ordering::Relaxed) && trusted_keys(context) == before {
+                        while !quit.load(Ordering::Relaxed)
+                            && trusted_keys(context) == before
+                            && !context.requests.is_asked(id)
+                        {
                             rest(quit, RETRY);
                         }
                         continue;

@@ -83,8 +83,8 @@ function render(next) {
     if (pair) pair.disabled = busy || phone.status === 'blocked';
     return el('tr', {},
       el('td', {}, phone.name),
-      el('td', { class: 'mono' }, phone.id),
-      el('td', {}, 'USB'),
+      el('td', { class: 'mono' }, phone.link === 'USB' ? phone.id : '-'),
+      el('td', {}, phone.link),
       el('td', {}, pill(phone.status, phone.reason)),
       el('td', { class: 'end' }, el('div', { class: 'row-actions' },
         install, pair)),
