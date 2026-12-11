@@ -595,7 +595,7 @@ struct FacePicker: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 22).fill(palette.raised))
+        .glass(RoundedRectangle(cornerRadius: 22))
     }
 
     private func chip(_ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {

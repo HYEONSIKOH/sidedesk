@@ -1211,3 +1211,103 @@ fn a_phone_with_another_major_version_is_refused_once_with_an_update_note() {
         );
     }
 }
+
+/// 훅 대신 질문을 들고, 넘긴 답과 거둔 질문을 적어 두는 질문함
+#[derive(Default)]
+struct Asks {
+    pending: Mutex<Vec<sidedesk_domain::PendingAsk>>,
+    answers: Mutex<Vec<(String, sidedesk_domain::Picked)>>,
+    withdrawn: Mutex<Vec<String>>,
+}
+
+struct SharedAsks(Arc<Asks>);
+
+impl sidedesk_domain::AskBox for SharedAsks {
+    fn pending(&self) -> Result<Vec<sidedesk_domain::PendingAsk>, PortError> {
+        Ok(self.0.pending.lock().unwrap().clone())
+    }
+    fn answer(&self, id: &str, picked: &sidedesk_domain::Picked) -> Result<(), PortError> {
+        self.0
+            .answers
+            .lock()
+            .unwrap()
+            .push((id.to_owned(), picked.clone()));
+        Ok(())
+    }
+    fn withdraw(&self, id: &str) {
+        self.0.withdrawn.lock().unwrap().push(id.to_owned());
+        self.0.pending.lock().unwrap().retain(|ask| ask.id != id);
+    }
+}
+
+#[test]
+fn a_question_goes_to_the_phone_and_its_answer_to_the_hook() {
+    use sidedesk_domain::Phase;
+    let log = Arc::new(Log(
+        Mutex::new(vec![session(Phase::Waiting, 0)]),
+        AtomicUsize::new(0),
+    ));
+    let asks = Arc::new(Asks::default());
+    asks.pending
+        .lock()
+        .unwrap()
+        .push(sidedesk_domain::PendingAsk {
+            id: "q1".into(),
+            session: "claude:1".into(),
+            questions: vec![sidedesk_core::AiQuestion {
+                question: "색?".into(),
+                header: "색".into(),
+                options: vec![sidedesk_core::AiOption {
+                    label: "파랑".into(),
+                    description: String::new(),
+                }],
+                multi: false,
+            }],
+            at: std::time::SystemTime::now(),
+        });
+    let counts = Counts::default();
+    let hub = hub(&counts)
+        .with_ai(Box::new(SharedLog(Arc::clone(&log))), None, quick_ai())
+        .with_asks(Box::new(SharedAsks(Arc::clone(&asks))));
+    thread::scope(|scope| {
+        scope.spawn(|| hub.run_ai());
+        let _stopper = Stopper(&hub);
+        let phone = hub.join();
+        phone.set(&watch(View::Ai, &[]));
+        let mut asked = None;
+        wait_for(|| {
+            for body in phone.take() {
+                if let Body::AiSessions(list) = body {
+                    asked = list.items[0].ask.clone();
+                }
+            }
+            asked.is_some()
+        });
+        assert_eq!(asked.unwrap().id, "q1");
+        let answer = |request_id, label: &str| sidedesk_core::AnswerAsk {
+            request_id,
+            ask_id: "q1".into(),
+            answers: vec![sidedesk_core::AiAnswer {
+                question: "색?".into(),
+                labels: vec![label.into()],
+            }],
+        };
+        assert!(!hub.answer(&answer(1, "보라")).ok);
+        let result = hub.answer(&answer(2, "파랑"));
+        assert!(result.ok, "{}", result.reason);
+        // 같은 번호는 다시 넘기지 않는다.
+        assert!(hub.answer(&answer(2, "파랑")).ok);
+        assert_eq!(
+            *asks.answers.lock().unwrap(),
+            vec![(
+                "q1".to_owned(),
+                vec![("색?".to_owned(), vec!["파랑".to_owned()])]
+            )]
+        );
+        // 터미널에서 답해 작업 중으로 바뀌면 남은 질문은 거둔다.
+        asks.pending.lock().unwrap()[0].id = "q2".into();
+        asks.pending.lock().unwrap()[0].at = std::time::SystemTime::now() - Duration::from_secs(6);
+        *log.0.lock().unwrap() = vec![session(Phase::Working, 0)];
+        wait_for(|| asks.withdrawn.lock().unwrap().contains(&"q2".to_owned()));
+    });
+}

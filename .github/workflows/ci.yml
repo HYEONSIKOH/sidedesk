@@ -110,6 +110,12 @@ jobs:
       - name: Gradle
         working-directory: android
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-shots
+          path: android/app/screenshots
+          retention-days: 7
 
   ios:
     name: iOS (시뮬레이터)

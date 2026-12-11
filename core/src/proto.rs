@@ -4,7 +4,7 @@
 pub struct Envelope {
     #[prost(
         oneof = "envelope::Body",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25"
     )]
     pub body: Option<envelope::Body>,
 }
@@ -76,6 +76,9 @@ pub mod envelope {
         /// 폰 → 컴퓨터. 결과는 CommandResult
         #[prost(message, tag = "24")]
         MusicCommand(super::MusicCommand),
+        /// 폰 → 컴퓨터. 결과는 CommandResult
+        #[prost(message, tag = "25")]
+        AnswerAsk(super::AnswerAsk),
     }
 }
 
@@ -283,7 +286,7 @@ pub enum AiState {
     Done = 3,
 }
 
-/// AI 세션 하나. 대화 내용은 담지 않는다.
+/// AI 세션 하나. 대화 내용은 담지 않는다. 답을 기다리는 선택지 질문만 예외로 담는다.
 #[derive(Clone, PartialEq, prost::Message)]
 pub struct AiSession {
     /// 한 실행 안에서만 같은 짧은 해시
@@ -304,6 +307,59 @@ pub struct AiSession {
     /// 프로그램이 아직 떠 있는지
     #[prost(bool, tag = "7")]
     pub open: bool,
+    /// 폰에서 답할 수 있는 선택지 질문. 없으면 비어 있다.
+    #[prost(message, optional, tag = "8")]
+    pub ask: Option<AiAsk>,
+}
+
+/// 답을 기다리는 선택지 질문 묶음. 답은 AnswerAsk 로 한 번에 보낸다.
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AiAsk {
+    #[prost(string, tag = "1")]
+    pub id: String,
+    #[prost(message, repeated, tag = "2")]
+    pub questions: Vec<AiQuestion>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AiQuestion {
+    #[prost(string, tag = "1")]
+    pub question: String,
+    /// 짧은 머리글
+    #[prost(string, tag = "2")]
+    pub header: String,
+    #[prost(message, repeated, tag = "3")]
+    pub options: Vec<AiOption>,
+    /// 여러 개 고를 수 있는지
+    #[prost(bool, tag = "4")]
+    pub multi: bool,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AiOption {
+    #[prost(string, tag = "1")]
+    pub label: String,
+    #[prost(string, tag = "2")]
+    pub description: String,
+}
+
+/// 질문마다 고른 선택지. 모든 질문에 하나 이상 골라야 받는다.
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AnswerAsk {
+    #[prost(uint64, tag = "1")]
+    pub request_id: u64,
+    #[prost(string, tag = "2")]
+    pub ask_id: String,
+    #[prost(message, repeated, tag = "3")]
+    pub answers: Vec<AiAnswer>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AiAnswer {
+    #[prost(string, tag = "1")]
+    pub question: String,
+    #[prost(string, repeated, tag = "2")]
+    pub labels: Vec<String>,
 }
 
 /// 작업 중과 답변 대기를 먼저, 그다음 최근에 끝난 것. 바뀔 때마다 통째로.

@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { DeskViewModel(app.link) { newRequestId().toLong() } } }
     }
     private val ai: AiViewModel by viewModels {
-        viewModelFactory { initializer { AiViewModel(app.link, buzzer) } }
+        viewModelFactory { initializer { AiViewModel(app.link, buzzer, newCommandId = { newRequestId().toLong() }) } }
     }
     private val shortcuts: ShortcutViewModel by viewModels {
         viewModelFactory { initializer { ShortcutViewModel(app.link, buzzer) { newRequestId().toLong() } } }

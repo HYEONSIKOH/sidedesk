@@ -22,7 +22,9 @@ struct AiBig: View {
             GeometryReader { proxy in
                 let sessions = ai.sessions
                 Group {
-                    if sessions.isEmpty {
+                    if let ask = ai.ask {
+                        AskPanel(view: ask, enabled: !ai.dimmed, pick: ai.pick, send: ai.send)
+                    } else if sessions.isEmpty {
                         if ai.busy != nil {
                             Text("실행 중인 AI 세션이 없습니다")
                                 .font(.system(size: 15))
@@ -99,6 +101,130 @@ private struct Sessions: View {
 
     private func contentHeight(_ unit: Double, _ active: Int, _ pairs: Int) -> Double {
         Double(active) * unit * activeRatio + Double(pairs) * unit + Double(max(0, active + pairs - 1)) * gap
+    }
+}
+
+/// 클로드 선택지 질문. 고른 뒤 보내기를 누르면 컴퓨터의 클로드가 그 답으로 이어 간다.
+private struct AskPanel: View {
+    let view: AskView
+    let enabled: Bool
+    let pick: (String, String) -> Void
+    let send: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let can = enabled && view.ready && !view.sending
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("질문")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(palette.ground)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(palette.waiting))
+                Text(view.title)
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(view.ask.questions, id: \.question) { question in
+                        QuestionView(question: question, picked: view.picks[question.question] ?? [], enabled: enabled && !view.sending, pick: pick)
+                    }
+                }
+            }
+            if let error = view.error {
+                Text(error)
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.waiting)
+                    .lineLimit(2)
+            }
+            Button(action: send) {
+                Text(view.sending ? "보내는 중" : "보내기")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(palette.panel)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(palette.accent))
+                    .opacity(can ? 1 : 0.45)
+            }
+            .buttonStyle(.plain)
+            .disabled(!can)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct QuestionView: View {
+    let question: AiQuestion
+    let picked: Set<String>
+    let enabled: Bool
+    let pick: (String, String) -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let note = [question.header, question.multi ? "여러 개 고르기" : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+            if !note.isEmpty {
+                Text(note).font(.system(size: 12)).foregroundStyle(palette.muted).lineLimit(1)
+            }
+            Text(question.question)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(palette.ink)
+            ForEach(question.options, id: \.label) { option in
+                let on = picked.contains(option.label)
+                let shape = RoundedRectangle(cornerRadius: 14)
+                Button { pick(question.question, option.label) } label: {
+                    HStack(spacing: 10) {
+                        Mark(on: on, multi: question.multi)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(option.label)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(palette.ink)
+                            if !option.description.isEmpty, option.description != option.label {
+                                Text(option.description)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(palette.muted)
+                                    .lineLimit(3)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        ZStack {
+                            shape.fill(palette.card)
+                            if on { shape.fill(palette.accent.opacity(0.14)) }
+                        }
+                    )
+                    .overlay(shape.stroke(on ? palette.accent : .clear, lineWidth: on ? 1.5 : 1))
+                    .contentShape(shape)
+                }
+                .buttonStyle(.plain)
+                .disabled(!enabled)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// 하나 고르기는 동그라미, 여러 개 고르기는 네모
+private struct Mark: View {
+    let on: Bool
+    let multi: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: multi ? 5 : 10)
+        ZStack {
+            shape.fill(on ? palette.accent : .clear)
+            shape.stroke(on ? palette.accent : palette.muted, lineWidth: 1.5)
+            if on {
+                Text("✓").font(.system(size: 12, weight: .bold)).foregroundStyle(palette.panel)
+            }
+        }
+        .frame(width: 20, height: 20)
     }
 }
 
@@ -321,8 +447,7 @@ struct AiTile: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .background(RoundedRectangle(cornerRadius: 20).fill(busy > 0 || alert != nil ? palette.hot : palette.side))
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .glass(RoundedRectangle(cornerRadius: 20), tint: busy > 0 || alert != nil ? palette.hot : nil)
         .scaleEffect(pulse)
         .onChange(of: alert?.id) { _, id in
             guard id != nil else { return }

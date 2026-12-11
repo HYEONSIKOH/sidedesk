@@ -53,6 +53,7 @@ protocol CoreSession: AnyObject {
     func killProcess(requestId: UInt64, pid: Int32, startedAt: Int64) throws
     func runShortcut(requestId: UInt64, shortcutId: UInt32, book: UInt64) throws
     func musicCommand(requestId: UInt64, action: MusicAction, level: Int) throws
+    func answerAsk(requestId: UInt64, askId: String, answers: [AiAnswer]) throws
 }
 
 struct Identity: Sendable, Equatable {
@@ -212,6 +213,8 @@ final class Connection {
                     try session.runShortcut(requestId: run.commandId, shortcutId: run.shortcutId, book: run.book)
                 case .music(let music):
                     try session.musicCommand(requestId: music.commandId, action: music.action, level: music.level)
+                case .answer(let answer):
+                    try session.answerAsk(requestId: answer.commandId, askId: answer.askId, answers: answer.answers)
                 }
             }
             try flush()

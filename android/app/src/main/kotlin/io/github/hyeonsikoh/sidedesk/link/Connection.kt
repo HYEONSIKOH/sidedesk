@@ -1,6 +1,7 @@
 package io.github.hyeonsikoh.sidedesk.link
 
 import android.util.Log
+import uniffi.sidedesk_core.AiAnswerInfo
 import uniffi.sidedesk_core.LinkException
 import uniffi.sidedesk_core.PhoneEvent
 import uniffi.sidedesk_core.PhoneSession
@@ -97,6 +98,11 @@ class Connection(
                             session.killProcess(command.commandId.toULong(), command.pid.toUInt(), command.startedAt.toULong())
                         is RunShortcut -> runShortcut(session, command)
                         is MusicCommand -> music(session, command)
+                        is AnswerAsk -> session.answerAsk(
+                            command.commandId.toULong(),
+                            command.askId,
+                            command.answers.map { (question, labels) -> AiAnswerInfo(question, labels) },
+                        )
                     }
                 }
                 flush()
@@ -241,6 +247,14 @@ class Connection(
             },
             since = it.since.toLong(),
             open = it.open,
+            ask = it.ask?.let { ask ->
+                AiAsk(
+                    id = ask.id,
+                    questions = ask.questions.map { q ->
+                        AiQuestion(q.question, q.header, q.options.map { o -> AiOption(o.label, o.description) }, q.multi)
+                    },
+                )
+            },
         )
 
         private fun alert(it: uniffi.sidedesk_core.AiAlertInfo) = AiAlert(

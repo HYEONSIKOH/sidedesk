@@ -456,7 +456,8 @@ impl Session {
                 | Body::NowPlaying(_)
                 | Body::Artwork(_)
                 | Body::Volume(_)
-                | Body::MusicCommand(_)),
+                | Body::MusicCommand(_)
+                | Body::AnswerAsk(_)),
             ) => {
                 self.events.push_back(Event::Message(body));
                 Ok(())

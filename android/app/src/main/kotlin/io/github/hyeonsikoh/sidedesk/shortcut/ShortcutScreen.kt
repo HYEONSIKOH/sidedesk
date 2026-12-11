@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextAlign
@@ -40,7 +39,9 @@ import androidx.compose.ui.unit.dp
 import io.github.hyeonsikoh.sidedesk.link.Shortcut
 import io.github.hyeonsikoh.sidedesk.link.Toggle
 import io.github.hyeonsikoh.sidedesk.ui.Palette
+import io.github.hyeonsikoh.sidedesk.ui.fadeBottom
 import io.github.hyeonsikoh.sidedesk.ui.fit
+import io.github.hyeonsikoh.sidedesk.ui.glass
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -104,7 +105,7 @@ private fun Keys(items: List<Shortcut>, grid: Grid, onPress: (Int) -> Unit) {
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(scroll, enabled = grid.scrolls),
+            Modifier.fillMaxSize().fadeBottom(scroll.canScrollForward).verticalScroll(scroll, enabled = grid.scrolls),
             verticalArrangement = Arrangement.spacedBy(GAP.dp, if (grid.scrolls) Alignment.Top else Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -114,15 +115,6 @@ private fun Keys(items: List<Shortcut>, grid: Grid, onPress: (Int) -> Unit) {
                     repeat(grid.columns - row.size) { Box(Modifier.size(grid.cell.dp)) }
                 }
             }
-        }
-        if (scroll.canScrollForward) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.panel))),
-            )
         }
     }
 }
@@ -182,7 +174,7 @@ fun onColor(background: Color): Color = if (background.luminance() > 0.4f) Color
 @Composable
 fun ShortcutTile(state: ShortcutState, modifier: Modifier) {
     Track("keys-tile")
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(20.dp)).background(Palette.side).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.glass(RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
         val first = state.items.orEmpty().take(4)
         if (first.isEmpty()) {
             Text("단축키", color = Palette.ink, fontSize = fit(16.dp), fontWeight = FontWeight.Medium, maxLines = 1)

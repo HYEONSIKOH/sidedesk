@@ -73,7 +73,7 @@ final class World {
         self.rest = rest
         let buzzer = PhoneBuzzer { rest.vibration }
         self.buzzer = buzzer
-        ai = AiModel(link: link, buzzer: buzzer)
+        ai = AiModel(link: link, buzzer: buzzer, newCommandId: Core.newRequestId)
         shortcuts = ShortcutModel(link: link, buzzer: buzzer, newCommandId: Core.newRequestId)
         music = MusicModel(link: link, buzzer: buzzer, newCommandId: Core.newRequestId)
         let desk = desk

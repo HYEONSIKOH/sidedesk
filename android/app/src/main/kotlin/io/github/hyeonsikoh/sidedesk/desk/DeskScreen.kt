@@ -1,5 +1,10 @@
 package io.github.hyeonsikoh.sidedesk.desk
 
+import androidx.compose.foundation.LocalIndication
+import io.github.hyeonsikoh.sidedesk.clock.SettingsPage
+import io.github.hyeonsikoh.sidedesk.ui.GlassPress
+import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
+import io.github.hyeonsikoh.sidedesk.ui.LocalGround
 import io.github.hyeonsikoh.sidedesk.ui.MiniName
 import io.github.hyeonsikoh.sidedesk.ui.MiniNum
 import io.github.hyeonsikoh.sidedesk.ui.MiniLabel
@@ -14,6 +19,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -77,7 +87,6 @@ import io.github.hyeonsikoh.sidedesk.shortcut.ShortcutTile
 import io.github.hyeonsikoh.sidedesk.clock.HomeBig
 import io.github.hyeonsikoh.sidedesk.clock.HomeTile
 import io.github.hyeonsikoh.sidedesk.clock.PickActions
-import io.github.hyeonsikoh.sidedesk.clock.Picker
 import io.github.hyeonsikoh.sidedesk.clock.rememberNow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -88,6 +97,8 @@ import io.github.hyeonsikoh.sidedesk.ui.Confirm
 import io.github.hyeonsikoh.sidedesk.ui.ConfirmModal
 import io.github.hyeonsikoh.sidedesk.ui.Palette
 import io.github.hyeonsikoh.sidedesk.ui.fit
+import io.github.hyeonsikoh.sidedesk.ui.glass
+import io.github.hyeonsikoh.sidedesk.ui.glassGround
 import io.github.hyeonsikoh.sidedesk.ui.longPressAnywhere
 import io.github.hyeonsikoh.sidedesk.ui.behindModal
 import kotlinx.coroutines.delay
@@ -109,7 +120,13 @@ class DeskActions(
 )
 
 /** AI 세션 쪽 상태와 할 일 */
-class AiPart(val state: AiScreenState, val selectTab: (ForgeTab) -> Unit) {
+/** pick 은 질문 글과 선택지, send 는 고른 답 보내기 */
+class AiPart(
+    val state: AiScreenState,
+    val pick: (String, String) -> Unit = { _, _ -> },
+    val send: () -> Unit = {},
+    val selectTab: (ForgeTab) -> Unit,
+) {
     companion object {
         val EMPTY = AiPart(AiScreenState()) {}
     }
@@ -139,10 +156,8 @@ class ClockPart(
     val actions: PickActions,
     /** 블루투스를 쓸 수 없는 이유. USB 는 된다. */
     val notice: String? = null,
-    /** 고르기 판의 쉬기 설정 */
+    /** 설정 화면의 화면 켜짐과 진동 */
     val rest: RestPanel? = null,
-    /** 고르기 판을 쉬기 설정부터 열지(그림 시험용) */
-    val restOpen: Boolean = false,
 )
 
 @Composable
@@ -158,7 +173,8 @@ fun DeskScreen(
     onModal: (Boolean?) -> Unit = {},
 ) {
     val shown = state.asking?.let(::killConfirm) ?: modal
-    Box(Modifier.fillMaxSize().background(Palette.ground)) {
+    CompositionLocalProvider(LocalGround provides remember { GroundSpot() }, LocalIndication provides GlassPress) {
+    Box(Modifier.fillMaxSize().glassGround()) {
         Content(state, clock, ai, shortcuts, music, actions, Modifier.behindModal(shown != null))
         AlertBanner(ai.state, Modifier.align(Alignment.TopCenter).safeDrawingPadding())
         ConfirmModal(
@@ -167,6 +183,7 @@ fun DeskScreen(
             onDismiss = { if (state.asking != null) actions.cancel() else onModal(null) },
             onCancel = { if (state.asking != null) actions.cancel() else onModal(false) },
         )
+    }
     }
 }
 
@@ -236,6 +253,34 @@ internal val NARROW = 96.dp
 /** 큰 화면 판. 시험에서 찾는다. */
 const val BIG = "big"
 
+/** 홈 판의 설정 단추. 시험에서 찾는다. */
+const val GEAR = "gear"
+
+/** 홈 판 왼쪽 위 설정 단추. 누르면 설정이 열린다. 닫기는 설정의 완료 단추가 한다. */
+@Composable
+private fun Gear(modifier: Modifier, onClick: () -> Unit) {
+    val ink = Palette.muted
+    Box(
+        modifier
+            .testTag(GEAR)
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "설정" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val r = size.minDimension / 2
+            repeat(8) { i ->
+                rotate(i * 45f) {
+                    drawLine(ink, Offset(center.x, center.y - r * 0.62f), Offset(center.x, center.y - r * 0.92f), strokeWidth = r * 0.3f, cap = StrokeCap.Round)
+                }
+            }
+            drawCircle(ink, r * 0.45f, style = Stroke(r * 0.28f))
+        }
+    }
+}
+
 /** 끊기면 컴퓨터에서 온 값만 흐리게 한다. 시계는 흐리지 않는다. */
 private fun Modifier.dim(dimmed: Boolean) = alpha(if (dimmed) 0.4f else 1f)
 
@@ -250,7 +295,8 @@ private fun HomeBigNow(clock: ClockPart) = HomeBig(clock.state, rememberNow(cloc
 private fun HomeTileNow(clock: ClockPart, modifier: Modifier) = HomeTile(clock.state, rememberNow(clock.now), modifier)
 
 @Composable
-private fun AiBigNow(ai: AiPart, time: () -> Long) = AiBig(ai.state, rememberNow(time), ai.selectTab)
+private fun AiBigNow(ai: AiPart, time: () -> Long) =
+    AiBig(ai.state, rememberNow(time), ai.selectTab, onPick = ai.pick, onSend = ai.send)
 
 @Composable
 private fun MusicBigNow(music: MusicPart) =
@@ -271,7 +317,7 @@ private fun SmallTiles(state: DeskState, screens: List<Screen>, parts: Parts, ac
     val done = clock.actions.done
     val show = actions.show
     val press = remember(tile, done, show) {
-        Screen.entries.associateWith { screen -> tile.clickable { done(); show(screen) } }
+        Screen.entries.associateWith { screen -> tile.clip(RoundedCornerShape(20.dp)).clickable { done(); show(screen) } }
     }
     screens.forEach { screen ->
         val pressed = press.getValue(screen)
@@ -300,8 +346,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
     Box(
         modifier
             .testTag(BIG)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Palette.panel)
+            .glass(RoundedCornerShape(28.dp))
             // 옆으로 밀면 다음 화면, 고르는 중이면 다음 모양. 밀기가 시작되면 길게 누르기는 취소된다.
             .pointerInput(picking) {
                 var moved = 0f
@@ -317,7 +362,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
             .padding(14.dp),
     ) {
         when (state.big) {
-            Screen.Home -> HomeBigNow(clock)
+            Screen.Home -> if (picking) SettingsPage(clock.state, clock.actions, clock.rest) else HomeBigNow(clock)
             Screen.Ai -> AiBigNow(ai, clock.now)
             Screen.Perf -> PerfScreen(state, Modifier.dim(state.dimmed))
             Screen.Processes -> ProcessScreen(state, actions, Modifier.dim(state.dimmed))
@@ -329,7 +374,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
                 Text(it, color = Palette.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.TopCenter))
             }
         }
-        if (picking) Picker(clock.state, clock.actions, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), clock.rest, clock.restOpen)
+        if (home && !picking) Gear(Modifier.align(Alignment.TopStart), clock.pick)
         state.notice?.let { notice ->
             LaunchedEffect(notice) {
                 delay(4_000)

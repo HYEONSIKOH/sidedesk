@@ -171,7 +171,7 @@ struct ShortcutTile: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 20).fill(palette.side))
+        .glass(RoundedRectangle(cornerRadius: 20))
     }
 }
 

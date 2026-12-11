@@ -39,6 +39,10 @@ import io.github.hyeonsikoh.sidedesk.link.Shortcut
 import io.github.hyeonsikoh.sidedesk.link.Toggle
 import io.github.hyeonsikoh.sidedesk.shortcut.ShortcutState
 import io.github.hyeonsikoh.sidedesk.link.AiAlert
+import io.github.hyeonsikoh.sidedesk.link.AiAsk
+import io.github.hyeonsikoh.sidedesk.link.AiOption
+import io.github.hyeonsikoh.sidedesk.link.AiQuestion
+import io.github.hyeonsikoh.sidedesk.ai.AskView
 import io.github.hyeonsikoh.sidedesk.link.AiSession
 import io.github.hyeonsikoh.sidedesk.link.AiState
 import io.github.hyeonsikoh.sidedesk.link.AiTool
@@ -128,6 +132,34 @@ class DeskShots(private val device: String, private val width: Int, private val 
         )
         val ALERT = AiAlert(7, "3", "문서 정리", AlertKind.Done, NOW)
 
+        private val QUESTION = AiAsk(
+            "q",
+            listOf(
+                AiQuestion(
+                    "로그인 화면은 어떤 방식으로 만들까요?",
+                    "방식",
+                    listOf(
+                        AiOption("이메일과 비밀번호 (추천)", "가장 흔한 방식입니다. 비밀번호 찾기도 함께 만듭니다."),
+                        AiOption("소셜 로그인", "구글, 애플 계정으로 들어옵니다."),
+                    ),
+                    multi = false,
+                ),
+                AiQuestion(
+                    "함께 넣을 것을 고르세요",
+                    "추가",
+                    listOf(AiOption("자동 로그인", ""), AiOption("2단계 인증", "인증 앱 번호를 한 번 더 받습니다."), AiOption("로그인 기록", "")),
+                    multi = true,
+                ),
+            ),
+        )
+        val ASKING = AiScreenState(
+            sessions = listOf(waiting) + SESSIONS.drop(1),
+            busy = 2,
+            waiting = true,
+            forge = AI.forge,
+            ask = AskView(QUESTION, "로그인 화면", picks = mapOf(QUESTION.questions[0].question to setOf("이메일과 비밀번호 (추천)"))),
+        )
+
         /** 시계 옮김이 가장 끝(+12, +12)인 시각. NOW 에서 몇 분 뒤 */
         val EDGE: Long = (0L until 9L).map { NOW + it * 60_000 }.first { shiftAt(it / 60_000) == (12 to 12) }
 
@@ -207,7 +239,6 @@ class DeskShots(private val device: String, private val width: Int, private val 
         keys: ShortcutState = KEYS,
         music: MusicState = SONG,
         rest: RestState? = null,
-        restOpen: Boolean = false,
         now: Long = NOW,
     ) {
         current = {
@@ -216,10 +247,10 @@ class DeskShots(private val device: String, private val width: Int, private val 
                 Box(Modifier.requiredSize(width.dp, height.dp).testTag(SHOT)) {
                     SideDeskTheme(theme) {
                         Zoomed {
-                            val panel = RestPanel(rest ?: RestState(), canSetStrength = !restOpen || theme == Theme.Dark, {}, {}, {}, {})
+                            val panel = RestPanel(rest ?: RestState(), canSetStrength = theme == Theme.Dark, {}, {}, {}, {})
                             DeskScreen(
                                 desk,
-                                ClockPart(clock, { now }, {}, {}, {}, PICK, rest = panel, restOpen = restOpen),
+                                ClockPart(clock, { now }, {}, {}, {}, PICK, rest = panel),
                                 NONE,
                                 AiPart(ai) {},
                                 ShortcutPart(keys) {},
@@ -253,6 +284,7 @@ class DeskShots(private val device: String, private val width: Int, private val 
             shot("ai-gitlab-signed-out", theme, desk(Screen.Ai), clock(theme = theme), ai = AI.copy(tab = ForgeTab.GitLab))
             shot("ai-forge-missing", theme, desk(Screen.Ai), clock(theme = theme), ai = AI.copy(forge = Forge(counts(ForgeState.Missing), counts(ForgeState.Failed))))
             shot("ai-lost", theme, desk(Screen.Ai, dimmed = true), clock(theme = theme, dimmed = true), ai = AI.copy(dimmed = true))
+            shot("ai-ask", theme, desk(Screen.Ai), clock(theme = theme), ai = ASKING)
             shot("ai-alert-card", theme, desk(Screen.Ai), clock(theme = theme), ai = AI.copy(alert = ALERT))
             shot("home-ai-alert", theme, desk(), clock(theme = theme), ai = AI.copy(alert = ALERT))
             shot("keys", theme, desk(Screen.Shortcuts), clock(theme = theme))
@@ -278,7 +310,6 @@ class DeskShots(private val device: String, private val width: Int, private val 
             shot("rest-edge", theme, desk(), clock(Face.Digits, theme), rest = RestState(resting = true), now = EDGE)
             shot("rest-edge-overview", theme, desk(), clock(Face.Overview, theme), rest = RestState(resting = true), now = EDGE)
             shot("rest-edge-calendar", theme, desk(), clock(Face.Calendar, theme), rest = RestState(resting = true), now = EDGE)
-            shot("home-picking-rest", theme, desk(), clock(Face.Digits, theme, picking = true), restOpen = true)
             shot("home-ai-idle", theme, desk(), clock(theme = theme), ai = AiScreenState(sessions = emptyList(), busy = 0))
             shot("processes", theme, desk(Screen.Processes), clock(theme = theme))
         }
@@ -286,11 +317,11 @@ class DeskShots(private val device: String, private val width: Int, private val 
 
     @Test
     fun largeText() {
-        // 쉬는 화면과 쉬기 설정 판은 가장 낮은 접은 가로에서도 본다(검증 1차 5).
+        // 쉬는 화면과 설정 화면은 가장 낮은 접은 가로에서도 본다(검증 1차 5).
         if (device == "folded-landscape") {
             for (scale in listOf(1.3f, 2.0f)) {
                 shot("font$scale-rest-edge", Theme.Dark, desk(), clock(Face.Overview, Theme.Dark), scale, rest = RestState(resting = true), now = EDGE)
-                shot("font$scale-home-picking-rest", Theme.Dark, desk(), clock(Face.Digits, Theme.Dark, picking = true), scale, restOpen = true)
+                shot("font$scale-home-picking", Theme.Dark, desk(), clock(Face.Digits, Theme.Dark, picking = true), scale)
             }
         }
         if (!device.endsWith("portrait") || device.startsWith("unfolded")) return
@@ -301,7 +332,6 @@ class DeskShots(private val device: String, private val width: Int, private val 
             shot("font$scale-perf", Theme.Dark, desk(Screen.Perf), clock(theme = Theme.Dark), scale)
             shot("font$scale-ai", Theme.Dark, desk(Screen.Ai), clock(theme = Theme.Dark), scale)
             shot("font$scale-rest-edge", Theme.Dark, desk(), clock(Face.Weather, Theme.Dark), scale, rest = RestState(resting = true), now = EDGE)
-            shot("font$scale-home-picking-rest", Theme.Dark, desk(), clock(Face.Digits, Theme.Dark, picking = true), scale, restOpen = true)
             shot("font$scale-music", Theme.Dark, desk(Screen.Music), clock(theme = Theme.Dark), scale)
             shot("font$scale-keys-named", Theme.Dark, desk(Screen.Shortcuts), clock(theme = Theme.Dark), scale, keys = KEYS.copy(items = KEYS.items!!.map { it.copy(name = it.name.ifEmpty { "이름" }) }))
             shot("font$scale-home-ai-alert", Theme.Dark, desk(), clock(theme = Theme.Dark), scale, AI.copy(alert = ALERT))

@@ -81,6 +81,6 @@ class ReleaseTest {
         assertEquals(listOf("더해진 권한: android.permission.INTERNET"), Release.permissionProblems(actual, expected))
         val loosened = actual - "android.permission.INTERNET" + ("android.permission.BLUETOOTH" to null)
         assertTrue(Release.permissionProblems(loosened, expected).single().startsWith("maxSdkVersion 이 다름"))
-        assertEquals(7, Release.expectedPermissions("a.b").size)
+        assertEquals(8, Release.expectedPermissions("a.b").size)
     }
 }

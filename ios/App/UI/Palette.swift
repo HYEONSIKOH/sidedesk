@@ -22,19 +22,22 @@ struct Colors: Sendable {
     let digitTop: Color
     let digitBottom: Color
     let dark: Bool
+    /// 판을 유리로 그릴지. 쉬는 화면은 끈다.
+    var glass = true
 
     static let dark = Colors(
-        ground: Color(hex: 0x15181C),
+        ground: Color(hex: 0x101317),
         panel: Color(hex: 0x22272E),
-        card: Color(hex: 0x2C323A),
+        // 유리 판 안의 칸은 비치도록 반투명 흰색
+        card: .white.opacity(0.09),
         raised: Color(hex: 0x353C45),
-        side: Color(hex: 0x1D2127),
-        liquid: Color(hex: 0x33475A),
+        side: .white.opacity(0.06),
+        liquid: Color(hex: 0x8FAECB).opacity(0.35),
         accent: Color(hex: 0x8FAECB),
         ink: Color(hex: 0xDCE1E7),
         muted: Color(hex: 0x8B939E),
         danger: Color(hex: 0xE5484D),
-        hot: Color(hex: 0x2B3744),
+        hot: Color(hex: 0x8FAECB).opacity(0.22),
         waiting: Color(hex: 0xE0A458),
         track: Color(hex: 0x3A424C),
         digitTop: Color(hex: 0xD3DEE9),
@@ -43,17 +46,17 @@ struct Colors: Sendable {
     )
 
     static let light = Colors(
-        ground: Color(hex: 0xE6E9ED),
+        ground: Color(hex: 0xE4E9EF),
         panel: Color(hex: 0xF6F7F9),
-        card: Color(hex: 0xE5E9EE),
+        card: .white.opacity(0.55),
         raised: Color(hex: 0xFFFFFF),
-        side: Color(hex: 0xF1F3F6),
-        liquid: Color(hex: 0xCBD8E4),
+        side: .white.opacity(0.4),
+        liquid: Color(hex: 0x4F7090).opacity(0.3),
         accent: Color(hex: 0x4F7090),
         ink: Color(hex: 0x2C333C),
         muted: Color(hex: 0x6E7783),
         danger: Color(hex: 0xD93D42),
-        hot: Color(hex: 0xDCE4EC),
+        hot: Color(hex: 0x4F7090).opacity(0.18),
         waiting: Color(hex: 0xB7791F),
         track: Color(hex: 0xD5DCE4),
         digitTop: Color(hex: 0x7F97B0),
@@ -67,7 +70,7 @@ struct Colors: Sendable {
         return Colors(
             ground: .black, panel: .black, card: .black, raised: .black, side: .black, liquid: .black,
             accent: dim, ink: dim, muted: dim, danger: dim, hot: .black, waiting: dim, track: .black,
-            digitTop: dim, digitBottom: dim, dark: true
+            digitTop: dim, digitBottom: dim, dark: true, glass: false
         )
     }()
 

@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import io.github.hyeonsikoh.sidedesk.clock.SETTINGS
+import io.github.hyeonsikoh.sidedesk.clock.SETTINGS_BACK
 import org.junit.After
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +29,7 @@ import io.github.hyeonsikoh.sidedesk.shortcut.ShortcutState
 import io.github.hyeonsikoh.sidedesk.clock.Face
 import io.github.hyeonsikoh.sidedesk.clock.PickActions
 import io.github.hyeonsikoh.sidedesk.desk.BIG
+import io.github.hyeonsikoh.sidedesk.desk.GEAR
 import io.github.hyeonsikoh.sidedesk.desk.ClockPart
 import io.github.hyeonsikoh.sidedesk.desk.DeskActions
 import io.github.hyeonsikoh.sidedesk.desk.DeskScreen
@@ -117,6 +120,35 @@ class DeskGestureTest {
         compose.onNodeWithTag(BIG).performTouchInput { longClick() }
         settle()
         assertEquals(listOf("pick"), calls)
+    }
+
+    @Test
+    fun gearOpensThePicker() {
+        show(ClockState())
+        compose.onNodeWithTag(GEAR).performClick()
+        settle()
+        assertEquals(listOf("pick"), calls)
+    }
+
+    @Test
+    fun settingsFillTheBigPanelAndBackCloses() {
+        show(ClockState(picking = true))
+        compose.onNodeWithTag(SETTINGS).assertExists()
+        compose.onNodeWithTag(SETTINGS_BACK).performClick()
+        settle()
+        assertEquals(listOf("done"), calls)
+    }
+
+    @Test
+    fun gearHidesWhilePicking() {
+        show(ClockState(picking = true))
+        compose.onNodeWithTag(GEAR).assertDoesNotExist()
+    }
+
+    @Test
+    fun gearIsOnlyOnHome() {
+        show(ClockState(), big = Screen.Perf)
+        compose.onNodeWithTag(GEAR).assertDoesNotExist()
     }
 
     @Test

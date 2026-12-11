@@ -82,8 +82,7 @@ struct MiniTile<First: View, Second: View, Behind: View>: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .background(background ?? palette.side)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .glassOr(background, in: RoundedRectangle(cornerRadius: 20))
     }
 }
 
