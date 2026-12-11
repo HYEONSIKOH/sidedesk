@@ -97,7 +97,7 @@ fun BoxScope.RestScreen(resting: Boolean, rest: RestState, clock: ClockState, ti
     }
 }
 
-/** 쉬기 설정 판에서 고르는 것 */
+/** 설정 화면에서 고르는 화면 켜짐과 진동 */
 class RestPanel(
     val state: RestState,
     /** 세기를 바꿀 수 있는 폰인지 */
@@ -108,47 +108,3 @@ class RestPanel(
     val setVibration: (Vibration) -> Unit,
 )
 
-/** 홈 고르기 판 안의 쉬기 설정. 낮은 화면에서는 판 안에서 세로로 민다. */
-@Composable
-fun RestSettings(panel: RestPanel, modifier: Modifier = Modifier) {
-    val s = panel.state
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Line("켜 두기") { KeepOn.entries.forEach { Chip(it.label, it == s.keepOn) { panel.setKeepOn(it) } } }
-        Line("쉬기") { RestAfter.entries.forEach { Chip(it.label, it == s.restAfter) { panel.setRestAfter(it) } } }
-        Line("알림이 오면\n깨우기") {
-            Chip("켬", s.wakeOnAlert) { panel.setWakeOnAlert(true) }
-            Chip("끔", !s.wakeOnAlert) { panel.setWakeOnAlert(false) }
-        }
-        Line("진동") { Vibration.entries.forEach { Chip(it.label, it == s.vibration) { panel.setVibration(it) } } }
-        if (!panel.canSetStrength) {
-            Text("이 폰은 세기를 바꿀 수 없습니다", color = Palette.muted, fontSize = fit(11.dp), modifier = Modifier.padding(start = 4.dp))
-        }
-        // 컴퓨터와 버전이 다르다는 안내를 받았을 때 자기 버전을 볼 곳
-        Text("SideDesk ${BuildConfig.VERSION_NAME}", color = Palette.muted, fontSize = fit(11.dp), modifier = Modifier.padding(start = 4.dp))
-    }
-}
-
-@Composable
-private fun Line(label: String, chips: @Composable () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        // 긴 이름(알림이 오면 깨우기)은 낱말 사이에서 두 줄로 나눠 적는다(한글은 글자 사이에서 끊기므로).
-        Text(label, color = Palette.muted, fontSize = fit(12.dp), lineHeight = fit(14.dp), maxLines = 2, modifier = Modifier.width(84.dp).padding(end = 6.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
-    }
-}
-
-@Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (on) Palette.panel else Palette.ink,
-        fontSize = fit(13.dp),
-        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        maxLines = 1,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(if (on) Palette.accent else Palette.card)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    )
-}

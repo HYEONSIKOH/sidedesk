@@ -1,5 +1,10 @@
 package io.github.hyeonsikoh.sidedesk.desk
 
+import androidx.compose.foundation.LocalIndication
+import io.github.hyeonsikoh.sidedesk.clock.SettingsPage
+import io.github.hyeonsikoh.sidedesk.ui.GlassPress
+import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
+import io.github.hyeonsikoh.sidedesk.ui.LocalGround
 import io.github.hyeonsikoh.sidedesk.ui.MiniName
 import io.github.hyeonsikoh.sidedesk.ui.MiniNum
 import io.github.hyeonsikoh.sidedesk.ui.MiniLabel
@@ -82,7 +87,6 @@ import io.github.hyeonsikoh.sidedesk.shortcut.ShortcutTile
 import io.github.hyeonsikoh.sidedesk.clock.HomeBig
 import io.github.hyeonsikoh.sidedesk.clock.HomeTile
 import io.github.hyeonsikoh.sidedesk.clock.PickActions
-import io.github.hyeonsikoh.sidedesk.clock.Picker
 import io.github.hyeonsikoh.sidedesk.clock.rememberNow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -93,6 +97,8 @@ import io.github.hyeonsikoh.sidedesk.ui.Confirm
 import io.github.hyeonsikoh.sidedesk.ui.ConfirmModal
 import io.github.hyeonsikoh.sidedesk.ui.Palette
 import io.github.hyeonsikoh.sidedesk.ui.fit
+import io.github.hyeonsikoh.sidedesk.ui.glass
+import io.github.hyeonsikoh.sidedesk.ui.glassGround
 import io.github.hyeonsikoh.sidedesk.ui.longPressAnywhere
 import io.github.hyeonsikoh.sidedesk.ui.behindModal
 import kotlinx.coroutines.delay
@@ -144,10 +150,8 @@ class ClockPart(
     val actions: PickActions,
     /** 블루투스를 쓸 수 없는 이유. USB 는 된다. */
     val notice: String? = null,
-    /** 고르기 판의 쉬기 설정 */
+    /** 설정 화면의 화면 켜짐과 진동 */
     val rest: RestPanel? = null,
-    /** 고르기 판을 쉬기 설정부터 열지(그림 시험용) */
-    val restOpen: Boolean = false,
 )
 
 @Composable
@@ -163,7 +167,8 @@ fun DeskScreen(
     onModal: (Boolean?) -> Unit = {},
 ) {
     val shown = state.asking?.let(::killConfirm) ?: modal
-    Box(Modifier.fillMaxSize().background(Palette.ground)) {
+    CompositionLocalProvider(LocalGround provides remember { GroundSpot() }, LocalIndication provides GlassPress) {
+    Box(Modifier.fillMaxSize().glassGround()) {
         Content(state, clock, ai, shortcuts, music, actions, Modifier.behindModal(shown != null))
         AlertBanner(ai.state, Modifier.align(Alignment.TopCenter).safeDrawingPadding())
         ConfirmModal(
@@ -172,6 +177,7 @@ fun DeskScreen(
             onDismiss = { if (state.asking != null) actions.cancel() else onModal(null) },
             onCancel = { if (state.asking != null) actions.cancel() else onModal(false) },
         )
+    }
     }
 }
 
@@ -304,7 +310,7 @@ private fun SmallTiles(state: DeskState, screens: List<Screen>, parts: Parts, ac
     val done = clock.actions.done
     val show = actions.show
     val press = remember(tile, done, show) {
-        Screen.entries.associateWith { screen -> tile.clickable { done(); show(screen) } }
+        Screen.entries.associateWith { screen -> tile.clip(RoundedCornerShape(20.dp)).clickable { done(); show(screen) } }
     }
     screens.forEach { screen ->
         val pressed = press.getValue(screen)
@@ -333,8 +339,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
     Box(
         modifier
             .testTag(BIG)
-            .clip(RoundedCornerShape(28.dp))
-            .background(Palette.panel)
+            .glass(RoundedCornerShape(28.dp))
             // 옆으로 밀면 다음 화면, 고르는 중이면 다음 모양. 밀기가 시작되면 길게 누르기는 취소된다.
             .pointerInput(picking) {
                 var moved = 0f
@@ -350,7 +355,7 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
             .padding(14.dp),
     ) {
         when (state.big) {
-            Screen.Home -> HomeBigNow(clock)
+            Screen.Home -> if (picking) SettingsPage(clock.state, clock.actions, clock.rest) else HomeBigNow(clock)
             Screen.Ai -> AiBigNow(ai, clock.now)
             Screen.Perf -> PerfScreen(state, Modifier.dim(state.dimmed))
             Screen.Processes -> ProcessScreen(state, actions, Modifier.dim(state.dimmed))
@@ -363,7 +368,6 @@ private fun Big(state: DeskState, parts: Parts, actions: DeskActions, modifier: 
             }
         }
         if (home && !picking) Gear(Modifier.align(Alignment.TopStart), clock.pick)
-        if (picking) Picker(clock.state, clock.actions, Modifier.align(Alignment.BottomCenter).fillMaxWidth(), clock.rest, clock.restOpen)
         state.notice?.let { notice ->
             LaunchedEffect(notice) {
                 delay(4_000)

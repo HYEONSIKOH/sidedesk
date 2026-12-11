@@ -57,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,7 +69,9 @@ import io.github.hyeonsikoh.sidedesk.link.AiTool
 import io.github.hyeonsikoh.sidedesk.link.AlertKind
 import io.github.hyeonsikoh.sidedesk.link.ForgeState
 import io.github.hyeonsikoh.sidedesk.ui.Palette
+import io.github.hyeonsikoh.sidedesk.ui.fadeBottom
 import io.github.hyeonsikoh.sidedesk.ui.fit
+import io.github.hyeonsikoh.sidedesk.ui.glass
 import kotlin.math.ceil
 import kotlin.math.min
 
@@ -138,7 +139,7 @@ private fun Sessions(state: AiScreenState, now: Long, height: Dp) {
     val highlight = state.alert?.sessionId
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(GAP)) {
+    Column(Modifier.fillMaxSize().fadeBottom(scroll.canScrollForward).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(GAP)) {
         active.forEach { SessionCard(it, now, it.id == highlight, big = true, Modifier.fillMaxWidth().height((unit * ACTIVE_RATIO).dp)) }
         rest.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) {
@@ -146,16 +147,6 @@ private fun Sessions(state: AiScreenState, now: Long, height: Dp) {
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-    }
-    // 아래로 더 있으면 끝을 판 색으로 흐리게 사라지게 해, 잘린 것이 아니라 밀어 볼 수 있다는 것을 알린다.
-    if (scroll.canScrollForward) {
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(36.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Palette.panel))),
-        )
     }
     }
 }
@@ -374,8 +365,7 @@ fun AiTile(state: AiScreenState, modifier: Modifier) {
     BoxWithConstraints(
         modifier
             .scale(pulse.value)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (busy > 0 || alert != null) Palette.hot else Palette.side),
+            .glass(RoundedCornerShape(20.dp), if (busy > 0 || alert != null) Palette.hot else Color.Transparent),
     ) {
         if (alert != null) {
             AlertCard(alert)

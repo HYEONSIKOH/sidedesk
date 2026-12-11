@@ -1,5 +1,6 @@
 package io.github.hyeonsikoh.sidedesk.home
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import io.github.hyeonsikoh.sidedesk.ui.GlassPress
 import io.github.hyeonsikoh.sidedesk.ui.Palette
+import io.github.hyeonsikoh.sidedesk.ui.GroundSpot
+import io.github.hyeonsikoh.sidedesk.ui.LocalGround
+import io.github.hyeonsikoh.sidedesk.ui.glass
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import io.github.hyeonsikoh.sidedesk.ui.glassGround
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,8 +42,10 @@ fun HomeScreen(state: HomeState, onAnswer: (Boolean) -> Unit) {
         lightColorScheme(primary = p.accent, onPrimary = p.panel, surface = p.ground, onSurface = p.ink)
     }
     MaterialTheme(colorScheme = colors) {
-        Surface(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalGround provides remember { GroundSpot() }, LocalIndication provides GlassPress) {
+        Surface(Modifier.fillMaxSize().glassGround(), color = Color.Transparent) {
             Box(Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.glass(RoundedCornerShape(28.dp)).padding(28.dp), contentAlignment = Alignment.Center) {
                 val code = state.pairingCode
                 if (code != null) {
                     Pairing(code, onAnswer)
@@ -63,6 +75,8 @@ fun HomeScreen(state: HomeState, onAnswer: (Boolean) -> Unit) {
                     }
                 }
             }
+            }
+        }
         }
     }
 }

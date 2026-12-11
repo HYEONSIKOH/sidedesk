@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import io.github.hyeonsikoh.sidedesk.clock.SETTINGS
+import io.github.hyeonsikoh.sidedesk.clock.SETTINGS_BACK
 import org.junit.After
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -126,6 +128,15 @@ class DeskGestureTest {
         compose.onNodeWithTag(GEAR).performClick()
         settle()
         assertEquals(listOf("pick"), calls)
+    }
+
+    @Test
+    fun settingsFillTheBigPanelAndBackCloses() {
+        show(ClockState(picking = true))
+        compose.onNodeWithTag(SETTINGS).assertExists()
+        compose.onNodeWithTag(SETTINGS_BACK).performClick()
+        settle()
+        assertEquals(listOf("done"), calls)
     }
 
     @Test

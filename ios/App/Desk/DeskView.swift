@@ -23,7 +23,7 @@ struct DeskView: View {
     var body: some View {
         let shown = desk.asking.map(Self.killConfirm) ?? modal
         ZStack {
-            palette.ground.ignoresSafeArea()
+            Ground()
             // 시각은 쓰는 칸(홈 큰 화면, 홈 작은 칸, AI 지난 시간)이 각자 분 단위로 읽는다(SD-14).
             content
                 .behindModal(shown != nil)
@@ -175,8 +175,7 @@ struct DeskView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 28).fill(palette.panel))
-        .clipShape(RoundedRectangle(cornerRadius: 28))
+        .glass(RoundedRectangle(cornerRadius: 28))
         .contentShape(RoundedRectangle(cornerRadius: 28))
         // 옆으로 60pt 넘게 밀면 다음 화면, 고르는 중이면 다음 모양.
         // 안쪽 목록의 세로 스크롤을 막지 않게 함께 받는다. 가로가 더 클 때만 민 것으로 본다.

@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -108,9 +107,7 @@ private fun Panel(confirm: Confirm, onConfirm: () -> Unit, onDismiss: () -> Unit
             .padding(24.dp)
             .widthIn(max = 400.dp)
             .fillMaxWidth()
-            .clip(shape)
-            .background(Palette.raised)
-            .border(1.dp, Color.White.copy(alpha = 0.06f), shape)
+            .glass(shape)
             // 판 안을 누르면 닫히지 않게 막는다.
             .clickable(remember { MutableInteractionSource() }, indication = null) {}
             .padding(24.dp),
