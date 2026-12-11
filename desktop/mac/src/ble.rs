@@ -69,7 +69,18 @@ struct Seen {
     /// 처음 본 때. 안드로이드도 이름만 실린 응답이 먼저 올 수 있어, 조금 지켜본 뒤에 아이폰으로 본다.
     since: Instant,
     name: Option<String>,
+    /// 마지막으로 기종 이름 읽기에 실패한 때
+    name_failed: Option<Instant>,
     last: Instant,
+}
+
+/// 잠깐 붙어서 읽을 것
+#[derive(Clone, Copy)]
+enum Probe {
+    /// 아이폰의 PSM 과 지문
+    Info,
+    /// 등록 전 안드로이드의 기종 이름
+    Name,
 }
 
 enum Step {
@@ -214,12 +225,10 @@ define_class!(
                 },
                 None => None,
             };
-            // 폰 앱이 스캔 응답에 실은 기종 이름을 먼저 쓰고, 없으면 알림 신호 이름, 블루투스가 기억하는 이름 순으로 쓴다.
-            // SAFETY: 이 콜백이 넘겨준 기기의 이름 읽기
-            let name = service_data(advertisement, &model_uuid())
+            // 폰 앱이 실은 기종 이름, 알림 신호 이름 순으로 쓴다.
+            let told = service_data(advertisement, &model_uuid())
                 .and_then(|data| parse_model_data(&data))
                 .or_else(|| local_name(advertisement))
-                .or_else(|| unsafe { peripheral.name() }.map(|name| name.to_string()))
                 .filter(|name| !name.trim().is_empty());
             let id = peripheral_id(peripheral);
             let hub = self.ivars();
@@ -231,11 +240,17 @@ define_class!(
                 (None, Some(old)) => (old.info, old.gatt, old.failed),
                 (None, None) => (None, true, None),
             };
+            // 없으면 읽어 둔 기종 이름, 블루투스가 기억하는 기기 이름 순으로 쓴다.
+            // SAFETY: 이 콜백이 넘겨준 기기의 이름 읽기
+            let name = told
+                .or_else(|| old.and_then(|old| old.name.clone()))
+                .or_else(|| unsafe { peripheral.name() }.map(|name| name.to_string()))
+                .filter(|name| !name.trim().is_empty());
             let fresh = match old {
-                Some(old) => old.info != info || (name.is_some() && old.name != name),
+                Some(old) => old.info != info || old.name != name,
                 None => true,
             };
-            let name = name.or_else(|| old.and_then(|old| old.name.clone()));
+            let name_failed = old.and_then(|old| old.name_failed);
             let since = old.map_or_else(Instant::now, |old| old.since);
             state.seen.insert(
                 id,
@@ -246,6 +261,7 @@ define_class!(
                     failed,
                     since,
                     name,
+                    name_failed,
                     last: Instant::now(),
                 },
             );
@@ -489,11 +505,16 @@ impl Manager {
         found
     }
 
-    fn discover_info(&self, peripheral: &CBPeripheral, service: &CBService) {
-        let both = Sendable((peripheral, service));
+    fn discover_characteristic(
+        &self,
+        peripheral: &CBPeripheral,
+        service: &CBService,
+        uuid: &CBUUID,
+    ) {
+        let both = Sendable((peripheral, service, uuid));
         self.on_queue(|_, _| {
             let both = &both;
-            let wanted = NSArray::from_retained_slice(&[info_uuid()]);
+            let wanted = NSArray::from_slice(&[both.0.2]);
             // SAFETY: 찾은 서비스에서 정보 특성만 찾는다.
             unsafe {
                 both.0
@@ -504,18 +525,23 @@ impl Manager {
     }
 
     /// 정보 특성을 찾았으면 읽기를 시작하고 true
-    fn read_info(&self, peripheral: &CBPeripheral, service: &CBService) -> bool {
-        let both = Sendable((peripheral, service));
+    fn read_characteristic(
+        &self,
+        peripheral: &CBPeripheral,
+        service: &CBService,
+        uuid: &CBUUID,
+    ) -> bool {
+        let both = Sendable((peripheral, service, uuid));
         let mut started = false;
         self.on_queue(|_, _| {
             let both = &both;
-            let wanted = info_uuid();
+            let wanted = both.0.2;
             // SAFETY: 읽기 전용 속성
             let characteristics = unsafe { both.0.1.characteristics() };
             let Some(info) = characteristics.and_then(|list| {
                 list.iter().find(|item| {
                     // SAFETY: 읽기 전용 속성
-                    unsafe { item.UUID() }.isEqual(Some(&wanted))
+                    unsafe { item.UUID() }.isEqual(Some(wanted))
                 })
             }) else {
                 return;
@@ -871,6 +897,27 @@ fn read_info(
     peripheral: &CBPeripheral,
     steps: &Receiver<Step>,
 ) -> Result<Info, String> {
+    let bytes = read_value(manager, peripheral, steps, &info_uuid())?;
+    parse_service_data(&bytes).ok_or_else(|| "블루투스 기기 정보가 이상합니다".to_owned())
+}
+
+/// 등록 전에도 이름이 보이게, 안드로이드 폰이 GATT 로 내놓은 기종 이름을 읽는다.
+fn read_model(
+    manager: &Manager,
+    peripheral: &CBPeripheral,
+    steps: &Receiver<Step>,
+) -> Result<String, String> {
+    let bytes = read_value(manager, peripheral, steps, &model_uuid())?;
+    parse_model_data(&bytes).ok_or_else(|| "기종 이름이 이상합니다".to_owned())
+}
+
+/// 붙은 기기에서 우리 서비스의 특성 하나를 읽는다.
+fn read_value(
+    manager: &Manager,
+    peripheral: &CBPeripheral,
+    steps: &Receiver<Step>,
+    uuid: &CBUUID,
+) -> Result<Vec<u8>, String> {
     manager.discover_services(peripheral);
     match BleLinks::wait(steps, READ_LIMIT, true) {
         Some(Step::Services) => {}
@@ -880,49 +927,68 @@ fn read_info(
     let service = manager
         .our_service(peripheral)
         .ok_or_else(|| "블루투스 서비스가 없습니다".to_owned())?;
-    manager.discover_info(peripheral, &service.0);
+    manager.discover_characteristic(peripheral, &service.0, uuid);
     match BleLinks::wait(steps, READ_LIMIT, true) {
         Some(Step::Characteristics) => {}
         Some(Step::Failed(reason)) => return Err(reason),
         _ => return Err("블루투스 기기 정보를 찾지 못했습니다".to_owned()),
     }
-    if !manager.read_info(peripheral, &service.0) {
+    if !manager.read_characteristic(peripheral, &service.0, uuid) {
         return Err("블루투스 기기 정보가 없습니다".to_owned());
     }
     match BleLinks::wait(steps, READ_LIMIT, true) {
-        Some(Step::Value(bytes)) => {
-            parse_service_data(&bytes).ok_or_else(|| "블루투스 기기 정보가 이상합니다".to_owned())
-        }
+        Some(Step::Value(bytes)) => Ok(bytes),
         Some(Step::Failed(reason)) => Err(reason),
         _ => Err("블루투스 기기 정보를 읽지 못했습니다".to_owned()),
     }
 }
 
-/// 아직 정보를 모르는 아이폰 하나를 고른다. 다른 붙기가 진행 중이면 고르지 않는다.
-fn next_probe(state: &State) -> Option<(String, Retained<CBPeripheral>)> {
+/// 잠깐 붙어 읽을 기기 하나를 고른다. 정보를 모르는 아이폰이 먼저, 그다음 이름을 모르는 안드로이드.
+/// 다른 붙기가 진행 중이면 고르지 않는다.
+fn next_probe(state: &State) -> Option<(String, Retained<CBPeripheral>, Probe)> {
     if state.problem.is_some() || state.connecting > 0 {
         return None;
     }
+    let ready = |id: &String, seen: &Seen| {
+        seen.last.elapsed() < FRESH
+            && seen.since.elapsed() >= SETTLE
+            && !state.waiters.contains_key(id)
+            && !state.connected.contains(id)
+    };
+    let pick = |(id, seen): (&String, &Seen), kind| (id.clone(), seen.peripheral.0.clone(), kind);
     state
         .seen
         .iter()
         .find(|(id, seen)| {
             seen.gatt
                 && seen.info.is_none()
-                && seen.last.elapsed() < FRESH
-                && seen.since.elapsed() >= SETTLE
-                && !state.waiters.contains_key(*id)
+                && ready(id, seen)
                 && seen.failed.is_none_or(|at| at.elapsed() >= PROBE_RETRY)
         })
-        .map(|(id, seen)| (id.clone(), seen.peripheral.0.clone()))
+        .map(|found| pick(found, Probe::Info))
+        .or_else(|| {
+            state
+                .seen
+                .iter()
+                .find(|(id, seen)| {
+                    !seen.gatt
+                        && seen.info.is_some()
+                        && seen.name.is_none()
+                        && ready(id, seen)
+                        && seen
+                            .name_failed
+                            .is_none_or(|at| at.elapsed() >= PROBE_RETRY)
+                })
+                .map(|found| pick(found, Probe::Name))
+        })
 }
 
-/// 아이폰 정보 읽기. 붙고, 읽고, 바로 놓는다(그래야 아이폰이 다시 알림 신호를 낸다).
+/// 아이폰 정보나 안드로이드 기종 이름 읽기. 붙고, 읽고, 바로 놓는다(그래야 폰이 다시 알림 신호를 낸다).
 fn probe_forever(hub: &Hub, manager: &Manager) {
     loop {
-        let (id, peripheral, ticket, steps) = {
+        let (id, peripheral, kind, ticket, steps) = {
             let mut state = hub.lock();
-            let Some((id, peripheral)) = next_probe(&state) else {
+            let Some((id, peripheral, kind)) = next_probe(&state) else {
                 let _ = hub
                     .changed
                     .wait_timeout(state, Duration::from_secs(1))
@@ -934,26 +1000,35 @@ fn probe_forever(hub: &Hub, manager: &Manager) {
             let ticket = state.tickets;
             state.waiters.insert(id.clone(), (ticket, tx));
             state.probing.insert(id.clone());
-            (id, peripheral, ticket, steps)
+            (id, peripheral, kind, ticket, steps)
         };
         manager.begin(hub, &peripheral);
-        let read = match BleLinks::wait(&steps, CONNECT_LIMIT, false) {
-            Some(Step::Connected) => read_info(manager, &peripheral, &steps),
+        let connected = match BleLinks::wait(&steps, CONNECT_LIMIT, false) {
+            Some(Step::Connected) => Ok(()),
             Some(Step::Failed(reason)) => Err(reason),
             _ => Err("블루투스로 붙지 못했습니다".to_owned()),
         };
+        let read = connected.and_then(|()| match kind {
+            Probe::Info => read_info(manager, &peripheral, &steps).map(Ok),
+            Probe::Name => read_model(manager, &peripheral, &steps).map(Err),
+        });
         manager.cancel(&peripheral);
         hub.forget_waiter(&id, ticket);
         manager.end(hub);
         let mut state = hub.lock();
         state.probing.remove(&id);
         if let Some(seen) = state.seen.get_mut(&id) {
-            match read {
-                Ok(info) => {
+            match (kind, read) {
+                (_, Ok(Ok(info))) => {
                     seen.info = Some(info);
                     seen.failed = None;
                 }
-                Err(_) => seen.failed = Some(Instant::now()),
+                (_, Ok(Err(name))) => {
+                    seen.name = Some(name);
+                    seen.name_failed = None;
+                }
+                (Probe::Info, Err(_)) => seen.failed = Some(Instant::now()),
+                (Probe::Name, Err(_)) => seen.name_failed = Some(Instant::now()),
             }
         }
         hub.bump(&mut state);
