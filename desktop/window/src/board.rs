@@ -185,6 +185,18 @@ impl Board {
             .is_some_and(|offered| is_newer(&offered, current))
     }
 
+    /// 연결이 끊기면 보내던 것은 실패로 바꾸고 남은 요청도 지운다(다시 이어졌을 때 저절로 보내지 않게).
+    fn stop_app_send(&self, state: &mut State, phone: &str) {
+        if let Some((_, requests)) = self.phone_app {
+            requests.take(phone);
+        }
+        if matches!(state.app_sends.get(phone), Some(AppSend::Sending { .. })) {
+            state
+                .app_sends
+                .insert(phone.to_owned(), AppSend::Failed("연결이 끊김".to_owned()));
+        }
+    }
+
     fn app_send_json(state: &State, id: Option<&str>) -> String {
         match id.and_then(|id| state.app_sends.get(id)) {
             None => "null".to_owned(),
@@ -825,6 +837,7 @@ impl Report for Board {
                 }
                 Note::Lost(reason) => {
                     Self::fail_pairing(&mut state, phone, &reason);
+                    self.stop_app_send(&mut state, phone);
                     state.status.insert(phone.to_owned(), Status::Lost(reason));
                     // 앱을 지웠거나 껐을 수 있으니 다시 본다.
                     if Self::is_android(&state, phone) {
@@ -852,6 +865,7 @@ impl Report for Board {
                 }
                 Note::Refused(reason) => {
                     Self::fail_pairing(&mut state, phone, &reason);
+                    self.stop_app_send(&mut state, phone);
                     state
                         .status
                         .insert(phone.to_owned(), Status::Refused(reason));
@@ -1267,6 +1281,14 @@ mod tests {
                 .snapshot()
                 .contains(r#""step":"sending","percent":25"#)
         );
+        board.note("a", Note::Lost("끊김".into()));
+        assert!(
+            board
+                .snapshot()
+                .contains(r#""step":"failed","reason":"연결이 끊김""#),
+            "끊기면 보내는 중을 실패로"
+        );
+        board.note("a", Note::Connected { key: [1; KEY_LEN] });
         board.note(
             "a",
             Note::AppDone(Err("받은 폰 앱이 보낸 것과 다릅니다".into())),
