@@ -352,7 +352,7 @@ class Connection(
 
         fun reason(error: LinkException) = when (error) {
             is LinkException.Version -> "컴퓨터와 버전이 다릅니다. 두 앱을 최신 버전으로 업데이트하세요"
-            is LinkException.NotPaired -> "등록되지 않은 컴퓨터입니다. 컴퓨터의 SideDesk 설정에서 이 기기를 등록하세요"
+            is LinkException.NotPaired -> "등록되지 않은 컴퓨터입니다\n컴퓨터의 SideDesk 설정에서 이 기기를 등록하세요"
             is LinkException.Rejected -> "등록을 취소했습니다"
             is LinkException.Broken -> "연결 오류: ${error.reason}"
         }

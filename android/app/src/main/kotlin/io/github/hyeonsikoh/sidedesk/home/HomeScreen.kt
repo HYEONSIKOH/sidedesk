@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.hyeonsikoh.sidedesk.R
@@ -44,19 +46,32 @@ fun HomeScreen(state: HomeState, onAnswer: (Boolean) -> Unit) {
     MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(LocalGround provides remember { GroundSpot() }, LocalIndication provides GlassPress) {
         Surface(Modifier.fillMaxSize().glassGround(), color = Color.Transparent) {
-            Box(Modifier.padding(24.dp), contentAlignment = Alignment.Center) {
+            // 카메라 구멍과 시스템 막대를 피한다.
+            Box(Modifier.safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.glass(RoundedCornerShape(28.dp)).padding(28.dp), contentAlignment = Alignment.Center) {
                 val code = state.pairingCode
                 if (code != null) {
                     Pairing(code, onAnswer)
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // 안내가 두 줄이면 첫 줄은 제목, 나머지는 설명으로 작게. 낱말 중간에서 줄을 바꾸지 않는다.
+                        val text = state.problem ?: state.computerName ?: stringResource(R.string.home_waiting)
+                        val title = text.substringBefore('\n')
+                        val detail = text.substringAfter('\n', "").takeIf { it.isNotBlank() }
                         Text(
-                            text = state.problem ?: state.computerName ?: stringResource(R.string.home_waiting),
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = title,
+                            style = MaterialTheme.typography.headlineMedium.copy(lineBreak = LineBreak.Heading),
                             textAlign = TextAlign.Center,
                             modifier = Modifier.alpha(if (state.dimmed) 0.4f else 1f),
                         )
+                        detail?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 12.dp).alpha(0.7f),
+                            )
+                        }
                         if (state.dimmed) {
                             Text(
                                 text = stringResource(R.string.home_lost),
