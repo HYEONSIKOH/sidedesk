@@ -66,6 +66,7 @@ object Release {
         "android.permission.BLUETOOTH_ADVERTISE" to null,
         "android.permission.BLUETOOTH_CONNECT" to null,
         "android.permission.ACCESS_COARSE_LOCATION" to null,
+        "android.permission.ACCESS_FINE_LOCATION" to null,
         "android.permission.VIBRATE" to null,
         "$applicationId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to null,
     )
