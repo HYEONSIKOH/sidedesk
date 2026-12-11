@@ -11,10 +11,12 @@ use sidedesk_core::{
 };
 
 use crate::ai::{AiBook, AiCadence};
+use crate::app_send::PhoneApp;
 use crate::deck::{Deck, TOGGLE_EVERY};
 use crate::music::Jukebox;
 use crate::port::{
-    AskBox, Forges, HerePlace, Meter, Place, PortError, ProcessTable, SessionLog, WeatherSource,
+    AskBox, Forges, HerePlace, Meter, PairRequests, Place, PortError, ProcessTable, SessionLog,
+    WeatherSource,
 };
 use crate::weather::{Book, WeatherCadence};
 
@@ -197,6 +199,9 @@ pub struct Hub {
     sessions: Option<Box<dyn SessionLog>>,
     forges: Option<Box<dyn Forges>>,
     asks: Option<Box<dyn AskBox>>,
+    phone_app: Option<Box<dyn PhoneApp>>,
+    /// 사람이 '앱 업데이트'를 누른 폰. 그 폰이 붙어 있는 동안 보낸다.
+    app_requests: PairRequests,
     ai_cadence: AiCadence,
     deck: Option<Arc<Deck>>,
     jukebox: Option<Arc<Jukebox>>,
@@ -222,6 +227,8 @@ impl Hub {
             sessions: None,
             forges: None,
             asks: None,
+            phone_app: None,
+            app_requests: PairRequests::default(),
             ai_cadence: AiCadence::default(),
             deck: None,
             jukebox: None,
@@ -263,6 +270,20 @@ impl Hub {
     pub fn with_asks(mut self, asks: Box<dyn AskBox>) -> Self {
         self.asks = Some(asks);
         self
+    }
+
+    /// 폰에 보낼 폰 앱. 없으면 '앱 업데이트'를 보이지 않는다.
+    pub fn with_phone_app(mut self, app: Box<dyn PhoneApp>) -> Self {
+        self.phone_app = Some(app);
+        self
+    }
+
+    pub fn phone_app(&self) -> Option<&dyn PhoneApp> {
+        self.phone_app.as_deref()
+    }
+
+    pub fn app_requests(&self) -> &PairRequests {
+        &self.app_requests
     }
 
     /// AI 를 보는 기기가 있는 동안 기록을 읽는다. `stop` 을 부를 때까지 돌아오지 않는다.

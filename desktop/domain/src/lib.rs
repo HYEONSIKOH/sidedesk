@@ -1,4 +1,5 @@
 mod ai;
+mod app_send;
 mod deck;
 mod hub;
 mod music;
@@ -9,6 +10,7 @@ mod watch;
 mod weather;
 
 pub use ai::AiCadence;
+pub use app_send::{APP_CHUNK, AppFile, PhoneApp, Sending, is_newer};
 pub use deck::{ANSWER_WITHIN, Deck, MAX_RUNNING, TOGGLE_EVERY};
 pub use hub::{Cadence, Hub, Subscriber};
 pub use music::{

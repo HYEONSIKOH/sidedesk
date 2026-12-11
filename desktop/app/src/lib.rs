@@ -110,7 +110,9 @@ impl Report for Terminal {
             Note::Paired { .. } => println!("{phone}: 등록함"),
             Note::Lost(reason) => eprintln!("{phone}: {reason}"),
             Note::Refused(reason) => eprintln!("{phone}: {reason}. 기기를 다시 꽂을 때까지 기다림"),
-            Note::Stranger { .. } => {}
+            Note::Stranger { .. } | Note::PhoneApp { .. } | Note::AppProgress { .. } => {}
+            Note::AppDone(Ok(())) => println!("{phone}: 폰 앱을 보냄, 폰에서 설치를 누르세요"),
+            Note::AppDone(Err(reason)) => eprintln!("{phone}: 폰 앱을 보내지 못함: {reason}"),
         }
     }
 }
@@ -473,6 +475,35 @@ fn bundled_apk() -> Option<PathBuf> {
     .find(|path| path.is_file())
 }
 
+/// PC 앱에 같이 묶인 폰 앱. 버전은 PC 앱과 같다(한 저장소 버전). 처음 보낼 때 한 번 읽어 둔다.
+struct BundledApp {
+    path: PathBuf,
+    file: std::sync::OnceLock<std::sync::Arc<sidedesk_domain::AppFile>>,
+}
+
+impl sidedesk_domain::PhoneApp for BundledApp {
+    fn version(&self) -> Option<String> {
+        Some(env!("CARGO_PKG_VERSION").to_owned())
+    }
+
+    fn file(&self) -> Result<std::sync::Arc<sidedesk_domain::AppFile>, sidedesk_domain::PortError> {
+        if let Some(file) = self.file.get() {
+            return Ok(std::sync::Arc::clone(file));
+        }
+        let bytes = std::fs::read(&self.path).map_err(|error| {
+            sidedesk_domain::PortError::new(format!("폰 앱 파일을 읽지 못함: {error}"))
+        })?;
+        use sha2::Digest;
+        let sha256: [u8; 32] = sha2::Sha256::digest(&bytes).into();
+        let file = std::sync::Arc::new(sidedesk_domain::AppFile {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            bytes,
+            sha256,
+        });
+        Ok(std::sync::Arc::clone(self.file.get_or_init(|| file)))
+    }
+}
+
 /// 안드로이드 기기에 adb 로 폰 앱을 깐다.
 struct ApkInstall(PathBuf);
 
@@ -506,8 +537,17 @@ fn window() -> Result<(), String> {
         key: identity.public,
     };
     let mut board = Board::new(computer, keys, requests).with_weather(prefs);
+    let mut hub = hub;
     if let Some(apk) = bundled_apk() {
-        board = board.with_install(Box::leak(Box::new(ApkInstall(apk))));
+        board = board.with_install(Box::leak(Box::new(ApkInstall(apk.clone()))));
+        hub = hub.with_phone_app(Box::new(BundledApp {
+            path: apk,
+            file: std::sync::OnceLock::new(),
+        }));
+    }
+    let hub: &'static sidedesk_domain::Hub = Box::leak(Box::new(hub));
+    if let Some(app) = hub.phone_app() {
+        board = board.with_phone_app(app, hub.app_requests());
     }
     if let Some(claude) = asks::claude_hook() {
         // 켜 둔 채 앱을 옮겼으면 훅 경로를 고친다.
@@ -522,7 +562,7 @@ fn window() -> Result<(), String> {
         report: board,
         requests,
         active: Box::leak(Box::default()),
-        hub: Box::leak(Box::new(hub)),
+        hub,
         timing: Timing::default(),
     }));
     thread::spawn(|| context.hub.run());

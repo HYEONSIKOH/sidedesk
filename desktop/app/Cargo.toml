@@ -20,6 +20,7 @@ sidedesk-core = { path = "../../core" }
 sidedesk-domain = { path = "../domain" }
 sidedesk-link = { path = "../link" }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11.1"
 sidedesk-weather = { path = "../weather" }
 sidedesk-window = { path = "../window" }
 
