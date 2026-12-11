@@ -80,6 +80,9 @@ interface ComputerLink {
     /** 블루투스 권한을 받은 뒤 다시 시작한다. */
     fun restartBluetooth() {}
 
+    /** 사람이 '다시 연결'을 눌렀다. USB 받기와 블루투스 알림 신호를 새로 열고, 실패 안내를 지운다. */
+    fun reconnect() {}
+
     private companion object {
         val NO_PROBLEM: StateFlow<String?> = MutableStateFlow(null)
     }

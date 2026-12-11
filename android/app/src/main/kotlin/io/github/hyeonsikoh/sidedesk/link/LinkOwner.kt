@@ -217,6 +217,12 @@ class LinkOwner(
     @Synchronized
     fun isCurrent(mine: Int) = current?.generation == mine
 
+    /** 붙어 있는 연결이 없으면 실패나 끊김 안내를 지우고 기다림으로 돌린다. */
+    @Synchronized
+    fun reset() {
+        if (current == null) state.value = LinkState.Waiting
+    }
+
     /** 화면 상태는 지금 연결만 바꾼다. */
     fun show(mine: Int, next: LinkState) {
         synchronized(this) {

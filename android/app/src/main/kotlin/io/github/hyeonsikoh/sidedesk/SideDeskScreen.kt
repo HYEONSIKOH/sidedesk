@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -27,6 +29,7 @@ import io.github.hyeonsikoh.sidedesk.desk.DeskScreen
 import io.github.hyeonsikoh.sidedesk.desk.DeskViewModel
 import io.github.hyeonsikoh.sidedesk.desk.MusicPart
 import io.github.hyeonsikoh.sidedesk.desk.ShortcutPart
+import io.github.hyeonsikoh.sidedesk.home.ConnectionBanner
 import io.github.hyeonsikoh.sidedesk.home.HomeScreen
 import io.github.hyeonsikoh.sidedesk.home.HomeViewModel
 import io.github.hyeonsikoh.sidedesk.music.MusicActions
@@ -101,7 +104,8 @@ fun SideDeskScreen(m: Models) {
 @Composable
 private fun Desk(m: Models, restState: RestState) {
     val state = m.home.state.collectAsStateWithLifecycle().value
-    if (state.pairingCode != null || state.problem != null) {
+    // 화면 전체를 덮는 건 등록 번호 확인뿐이다. 연결 문제는 시계 화면 위 안내로 보인다.
+    if (state.pairingCode != null) {
         HomeScreen(state, m.home::answer)
         return
     }
@@ -130,14 +134,17 @@ private fun Desk(m: Models, restState: RestState) {
     val musicActions = remember { MusicActions(m.music::playPause, m.music::next, m.music::previous, m.music::dragVolume, m.music::releaseVolume) }
     val musicState = m.music.state.collectAsStateWithLifecycle().value
     val musicPart = remember(musicState) { MusicPart(musicState, m.mono, musicActions) }
-    DeskScreen(
-        m.desk.state.collectAsStateWithLifecycle().value,
-        part,
-        actions,
-        aiPart,
-        keysPart,
-        musicPart,
-        modal = if (m.askingLocation.value) m.locationNotice else null,
-        onModal = m.answerLocation,
-    )
+    Box(Modifier.fillMaxSize()) {
+        DeskScreen(
+            m.desk.state.collectAsStateWithLifecycle().value,
+            part,
+            actions,
+            aiPart,
+            keysPart,
+            musicPart,
+            modal = if (m.askingLocation.value) m.locationNotice else null,
+            onModal = m.answerLocation,
+        )
+        ConnectionBanner(state, m.home::reconnect, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
+    }
 }

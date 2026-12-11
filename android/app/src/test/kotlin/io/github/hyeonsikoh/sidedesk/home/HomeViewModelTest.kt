@@ -4,7 +4,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import io.github.hyeonsikoh.sidedesk.link.FakeLink
 import io.github.hyeonsikoh.sidedesk.link.LinkState
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -39,7 +43,7 @@ class HomeViewModelTest {
     fun showsAFailureAndRecovers() {
         val home = HomeViewModel(link)
         link.state.value = LinkState.Failed("열지 못함")
-        assertEquals(HomeState(problem = "열지 못함"), home.state.value)
+        assertEquals(HomeState(problem = "열지 못함", offline = true), home.state.value)
         link.state.value = LinkState.Waiting
         assertEquals(HomeState(), home.state.value)
     }
@@ -51,6 +55,23 @@ class HomeViewModelTest {
         assertEquals(HomeState(pairingCode = "123456"), home.state.value)
         home.answer(true)
         assertEquals(listOf(true), link.answers)
+    }
+
+    @Test
+    fun offersReconnectWhenNothingConnectsForAWhile() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val home = HomeViewModel(link, offlineAfterMillis = 20_000)
+        runCurrent()
+        assertEquals(false, home.state.value.offline)
+        advanceTimeBy(19_000)
+        assertEquals("20초 전에는 띄우지 않음", false, home.state.value.offline)
+        advanceTimeBy(2_000)
+        assertEquals(true, home.state.value.offline)
+        link.state.value = LinkState.Connected("맥")
+        runCurrent()
+        assertEquals("붙으면 바로 내림", false, home.state.value.offline)
+        home.reconnect()
+        assertEquals(1, link.reconnects)
     }
 
     @Test
