@@ -5,11 +5,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
-    <img src="docs/images/hero-light.png" width="720" alt="큰 시계와 날씨 옆에 AI 세션, CPU, 프로세스, 단축키, 음악이 작은 칸으로 보이는 홈 화면 시안">
+    <img src="docs/images/hero-light.png" width="720" alt="시계, 날씨, 날짜 옆에 AI 세션, CPU, 메모리, 단축키, 음악이 작은 칸으로 보이는 홈 화면">
   </picture>
 </p>
 
-> **개발 초기입니다.** 아직 내려받아 쓸 수 있는 버전이 없습니다. 이 페이지의 그림은 예시 데이터를 넣은 디자인 시안이고, 기능은 모두 계획입니다.
+> **개발 초기입니다.** 아직 내려받아 쓸 수 있는 버전이 없습니다. 이 페이지의 그림은 예시 데이터를 넣은 실제 앱 화면이고, 기능은 모두 계획입니다.
 
 AI 코딩 작업을 여러 개 돌리면 무엇이 끝났고 무엇이 답을 기다리는지 창을 옮겨 다니며 확인하게 됩니다. SideDesk는 그 상태를 옆에 둔 폰에 띄워 둡니다. 하던 창은 그대로 두고 옆을 보면 됩니다.
 
@@ -27,7 +27,7 @@ AI 코딩 작업을 여러 개 돌리면 무엇이 끝났고 무엇이 답을 �
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/screens-dark.png">
-    <img src="docs/images/screens-light.png" width="860" alt="AI 세션, 성능, 프로세스, 단축키, 음악, 홈 화면 시안">
+    <img src="docs/images/screens-light.png" width="860" alt="AI 세션, 성능, 프로세스, 단축키, 음악, 홈 화면">
   </picture>
 </p>
 
@@ -42,7 +42,7 @@ AI 코딩 작업을 여러 개 돌리면 무엇이 끝났고 무엇이 답을 �
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/devices-dark.png">
-    <img src="docs/images/devices-light.png" width="860" alt="접는 폰, 아이폰, 바형 폰에 맞춘 화면 시안">
+    <img src="docs/images/devices-light.png" width="860" alt="펼친 폴더블, 접은 폴더블, 바형 폰에 맞춘 화면">
   </picture>
 </p>
 
