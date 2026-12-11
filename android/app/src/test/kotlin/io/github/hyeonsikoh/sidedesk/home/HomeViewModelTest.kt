@@ -75,6 +75,23 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun showsRetryingAfterReconnectThenOffersItAgain() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val home = HomeViewModel(link, offlineAfterMillis = 20_000)
+        link.state.value = LinkState.Failed("등록되지 않은 컴퓨터입니다")
+        runCurrent()
+        assertEquals(true, home.state.value.offline)
+        home.reconnect()
+        link.state.value = LinkState.Waiting
+        runCurrent()
+        assertEquals("누르면 바로 '다시 연결하는 중'", true, home.state.value.retrying)
+        assertEquals(false, home.state.value.offline)
+        advanceTimeBy(21_000)
+        assertEquals(false, home.state.value.retrying)
+        assertEquals("그래도 안 붙으면 다시 안내", true, home.state.value.offline)
+    }
+
+    @Test
     fun dimsTheLastNameWhenLost() {
         val home = HomeViewModel(link)
         link.state.value = LinkState.Connected("맥")
