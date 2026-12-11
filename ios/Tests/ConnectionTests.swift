@@ -104,13 +104,21 @@ struct ConnectionTests {
         #expect(owner.state == .lost(name: "내 맥"))
     }
 
-    @Test func bluetoothNeverPairs() {
+    @Test func bluetoothPairsWhenNothingElseIsConnected() {
         let owner = owner()
         let session = FakeSession([.success([.pairingCode("123456")])])
         let allowed = run(.bluetooth, session, FakePipe([chunk], clock: clock), owner, limit: 2)
-        #expect(!allowed)
-        #expect(owner.state == .waiting)
-        #expect(states.all.isEmpty)
+        #expect(allowed)
+        #expect(states.all.contains(.pairing(code: "123456")))
+    }
+
+    @Test func bluetoothPairingStaysQuietWhileUsbIsConnected() {
+        let owner = owner()
+        _ = owner.takeUsb(close: {})
+        let session = FakeSession([.success([.pairingCode("123456")])])
+        let allowed = run(.bluetooth, session, FakePipe([chunk], clock: clock), owner, limit: 2)
+        #expect(!allowed, "USB 가 있으면 처음부터 짝 맺기를 거절해 PC 에 숫자가 뜨지 않음")
+        #expect(!states.all.contains(.pairing(code: "123456")))
     }
 
     @Test func aNewConnectionResendsSubscriptionLocationAndPendingKills() {

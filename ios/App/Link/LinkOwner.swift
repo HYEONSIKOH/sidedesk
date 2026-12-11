@@ -170,6 +170,24 @@ final class LinkOwner: @unchecked Sendable {
         return mine
     }
 
+    /// 지금 블루투스 짝 맺기를 받을 수 있나. 아니면 세션을 짝 맺기 거절로 열어 PC 에 숫자가 뜨지 않게 한다.
+    func canTakeBluetoothPairing() -> Bool {
+        locked { !paused && current == nil }
+    }
+
+    /// 블루투스로 온 짝 맺기. 앱이 앞에 있고 다른 연결이 하나도 없을 때만 이어받는다(붙어 있는 연결을 끊지 않는다).
+    func takeBluetoothPairing(close: @escaping @Sendable () -> Void) -> Int? {
+        let taken: Int? = locked {
+            if paused || current != nil { return nil }
+            generation += 1
+            current = Holder(via: .bluetooth, computer: nil, close: close, generation: generation)
+            pendingAnswer = nil
+            return generation
+        }
+        if taken != nil { publishNow() }
+        return taken
+    }
+
     /// 이어받았으면 세대 번호, 졌으면 nil
     func takeBluetooth(computer: Data, close: @escaping @Sendable () -> Void) -> Int? {
         let taken: (Int, Holder?)? = locked {

@@ -137,6 +137,11 @@ impl Session {
         self.name = name.trim().chars().take(MAX_NAME).collect();
     }
 
+    /// 핸드셰이크를 마친 상대의 키. 등록 안 된 상대여도 알 수 있다.
+    pub fn peer_key(&self) -> Option<[u8; KEY_LEN]> {
+        self.transport.is_some().then_some(self.peer)
+    }
+
     /// 상대 폰이 알린 기종 이름. 옛 앱이면 없음.
     pub fn peer_name(&self) -> Option<&str> {
         self.peer_name.as_deref()

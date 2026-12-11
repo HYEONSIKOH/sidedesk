@@ -58,6 +58,19 @@ struct FeatureOwnerTests {
         #expect(owner.pendingCommands(computer: mac) == [.shortcut(RunShortcut(commandId: 3, shortcutId: 1, book: 9))])
     }
 
+    @Test func bluetoothPairingOnlyWhenNothingElseIsConnectedAndTheAppIsInFront() {
+        let owner = owner()
+        let usb = owner.takeUsb(close: {})!
+        #expect(owner.takeBluetoothPairing(close: {}) == nil, "USB 가 있으면 블루투스 짝 맺기는 짐")
+        owner.release(usb)
+        owner.pause(true)
+        #expect(owner.takeBluetoothPairing(close: {}) == nil, "앱이 뒤에 있으면 짐")
+        owner.pause(false)
+        let pairing = owner.takeBluetoothPairing(close: {})
+        #expect(pairing != nil, "아무 연결도 없으면 이어받음")
+        #expect(owner.takeBluetoothPairing(close: {}) == nil, "짝 맺는 중에는 끼어들지 못함")
+    }
+
     @Test func anotherComputerOverUsbOrBluetoothClearsShortcutsAndMusic() {
         let owner = owner()
         let mine = connected(owner)

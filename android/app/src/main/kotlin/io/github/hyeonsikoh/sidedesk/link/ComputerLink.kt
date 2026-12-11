@@ -15,7 +15,8 @@ sealed interface LinkState {
     /** 끊겼다. 마지막 이름을 흐리게 보인다. */
     data class Lost(val computerName: String?) : LinkState
 
-    data class Failed(val reason: String) : LinkState
+    /** retry 가 거짓이면 폰에서 다시 해도 소용없다(컴퓨터에서 등록하거나 앱을 올려야 함). */
+    data class Failed(val reason: String, val retry: Boolean = true) : LinkState
 }
 
 interface ComputerLink {
@@ -79,6 +80,9 @@ interface ComputerLink {
 
     /** 블루투스 권한을 받은 뒤 다시 시작한다. */
     fun restartBluetooth() {}
+
+    /** 사람이 '다시 연결'을 눌렀다. USB 받기와 블루투스 알림 신호를 새로 열고, 실패 안내를 지운다. */
+    fun reconnect() {}
 
     private companion object {
         val NO_PROBLEM: StateFlow<String?> = MutableStateFlow(null)

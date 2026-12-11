@@ -4,6 +4,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class FakeLink : ComputerLink {
+    var reconnects = 0
+
+    override fun reconnect() {
+        reconnects += 1
+    }
+
     override val state = MutableStateFlow<LinkState>(LinkState.Waiting)
     override val perf = MutableStateFlow<Perf?>(null)
     override val processes = MutableStateFlow<Processes?>(null)

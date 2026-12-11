@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
@@ -22,6 +24,8 @@ import android.os.Build
 import android.os.ParcelUuid
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
+import uniffi.sidedesk_core.bleModelData
+import uniffi.sidedesk_core.bleModelUuid
 import uniffi.sidedesk_core.bleServiceData
 import uniffi.sidedesk_core.bleServiceUuid
 import java.util.UUID
@@ -91,14 +95,40 @@ class BleLink(
             return say("블루투스 연결을 열지 못해 USB 로만 연결합니다")
         }
         server = opened
-        // 사전 확인에서 GATT 서버가 없을 때 맥 붙기가 끝나지 않은 적이 있어 빈 서비스 하나를 둔다(원인은 확실하지 않음).
-        gatt = context.getSystemService(BluetoothManager::class.java)
+        // 사전 확인에서 GATT 서버가 없을 때 맥 붙기가 끝나지 않은 적이 있어 서비스 하나를 둔다(원인은 확실하지 않음).
+        // 그 서비스에 기종 이름 특성을 두어, 컴퓨터가 등록 전에도 잠깐 붙어 이름을 읽게 한다.
+        val modelUuid = UUID.fromString(bleModelUuid())
+        val modelValue = bleModelData(android.os.Build.MODEL.orEmpty())
+        var server: BluetoothGattServer? = null
+        server = context.getSystemService(BluetoothManager::class.java)
             .openGattServer(context, object : BluetoothGattServerCallback() {
                 override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
                     Log.i(TAG, "블루투스 연결 상태 $newState")
                 }
+
+                override fun onCharacteristicReadRequest(
+                    device: BluetoothDevice,
+                    requestId: Int,
+                    offset: Int,
+                    characteristic: BluetoothGattCharacteristic,
+                ) {
+                    val ok = characteristic.uuid == modelUuid && offset <= modelValue.size
+                    val value = if (ok) modelValue.copyOfRange(offset, modelValue.size) else null
+                    val status = if (ok) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_READ_NOT_PERMITTED
+                    runCatching { server?.sendResponse(device, requestId, status, offset, value) }
+                }
             })
-            ?.also { it.addService(BluetoothGattService(service, BluetoothGattService.SERVICE_TYPE_PRIMARY)) }
+        gatt = server?.also {
+            val ours = BluetoothGattService(service, BluetoothGattService.SERVICE_TYPE_PRIMARY)
+            ours.addCharacteristic(
+                BluetoothGattCharacteristic(
+                    modelUuid,
+                    BluetoothGattCharacteristic.PROPERTY_READ,
+                    BluetoothGattCharacteristic.PERMISSION_READ,
+                ),
+            )
+            it.addService(ours)
+        }
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
             .addServiceData(ParcelUuid(service), bleServiceData(opened.psm.toUShort(), keys.identity().publicKey))
@@ -109,7 +139,16 @@ class BleLink(
 
     /** 기기 이름이 길어 스캔 응답에 안 들어가면 이름 없이 다시 알린다. */
     private fun advertise(advertiser: android.bluetooth.le.BluetoothLeAdvertiser, data: AdvertiseData, withName: Boolean) {
-        val response = AdvertiseData.Builder().setIncludeDeviceName(withName).build()
+        // 스캔 응답에는 기종 이름(예: SM-A716S)을 싣는다. 컴퓨터는 등록 전에도 이 이름으로 보인다.
+        // 자리가 모자라 실패하면 응답 없이 다시 알린다.
+        val response = if (withName) {
+            AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
+                .addServiceData(ParcelUuid(UUID.fromString(bleModelUuid())), bleModelData(android.os.Build.MODEL.orEmpty()))
+                .build()
+        } else {
+            AdvertiseData.Builder().build()
+        }
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
             .setConnectable(true)

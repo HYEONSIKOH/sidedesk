@@ -166,6 +166,10 @@ pub enum Note {
     Lost(String),
     /// 다시 시도해도 안 되는 이유. 폰을 다시 꽂을 때까지 멈춘다.
     Refused(String),
+    /// 등록 안 된 폰이 알린 키. 같은 폰의 블루투스 줄을 USB 줄과 합치는 데 쓴다.
+    Stranger {
+        key: [u8; KEY_LEN],
+    },
 }
 
 pub trait Report: Send + Sync {

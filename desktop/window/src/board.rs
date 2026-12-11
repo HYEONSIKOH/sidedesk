@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sidedesk_core::{KEY_LEN, beacon};
 use sidedesk_domain::{
@@ -53,6 +53,10 @@ struct State {
     notice: Option<Notice>,
     /// 키마다 마지막으로 그 키로 붙었던 폰
     seen: HashMap<[u8; KEY_LEN], String>,
+    /// 등록 안 된 USB 기기가 알린 키. 같은 폰의 블루투스 줄을 숨기는 데 쓴다.
+    strangers: HashMap<String, [u8; KEY_LEN]>,
+    /// 블루투스 목록에서 빠진 기기와 처음 빠진 때. 신호를 잠깐 놓쳐 줄이 깜빡이지 않게 잠시 더 보인다.
+    ble_missing: HashMap<String, Instant>,
     /// 기기마다 그 기기를 낸 출처
     origin: HashMap<String, Source>,
     /// 출처 자체의 문제(adb 없음, 블루투스 꺼짐)
@@ -79,6 +83,9 @@ pub trait AppInstall: Send + Sync {
 
 /// 화면에 JSON 을 보내는 함수
 type Listener = Box<dyn Fn(String) + Send>;
+
+/// 블루투스 신호를 놓친 기기를 설정 창에 더 보이는 시간
+const BLE_HOLD: Duration = Duration::from_secs(10);
 
 /// 클로드 코드 선택지 질문을 폰에서 답하게 하는 훅 켜고 끄기
 pub trait ClaudeAnswers: Send + Sync {
@@ -385,13 +392,8 @@ impl Board {
     fn start_pairing(&'static self, id: &str) {
         let round = {
             let mut state = self.lock();
-            // 등록은 USB 로만 한다.
-            if state.pairing.is_some()
-                || !state
-                    .attached
-                    .iter()
-                    .any(|phone| phone.id == id && phone.link == Link::Usb)
-            {
+            // 등록은 지금 보이는 기기(USB, 블루투스)에만 한다.
+            if state.pairing.is_some() || !state.attached.iter().any(|phone| phone.id == id) {
                 return;
             }
             state.rounds += 1;
@@ -508,11 +510,26 @@ impl Board {
                 ("reason", json::optional(reason)),
             ])
         });
-        // 블루투스 기기는 등록된 것만 위 등록 줄에 보인다.
+        // 등록된 블루투스 기기는 위 등록 줄에 보이고, 여기에는 등록 안 된 블루투스 기기만 더한다.
+        // 등록 안 된 폰이 USB 로도 꽂혀 있으면(USB 로 알린 키가 같으면) USB 줄 하나만 보인다.
+        let marks: Vec<_> = trusted
+            .iter()
+            .map(|paired| beacon(&paired.key))
+            .chain(
+                state
+                    .attached
+                    .iter()
+                    .filter(|phone| phone.link == Link::Usb)
+                    .filter_map(|phone| state.strangers.get(&phone.id))
+                    .map(beacon),
+            )
+            .collect();
         let attached = state
             .attached
             .iter()
-            .filter(|phone| phone.link == Link::Usb)
+            .filter(|phone| {
+                phone.link == Link::Usb || phone.beacon.is_some_and(|mark| !marks.contains(&mark))
+            })
             .map(|phone| {
                 let (status, reason) = match (&phone.blocked, state.status.get(&phone.id)) {
                     (Some(reason), _) => ("blocked", Some(reason.as_str())),
@@ -545,24 +562,33 @@ impl Board {
                         "installing",
                         state.installing.contains(&phone.id).to_string(),
                     ),
+                    // 블루투스 id 는 읽을 수 없는 긴 주소라, 이름을 모르면 대신 보일 말을 쓴다.
                     (
                         "name",
-                        json::text(phone.model.as_deref().unwrap_or(&phone.id)),
+                        json::text(phone.model.as_deref().unwrap_or(match phone.link {
+                            Link::Usb => &phone.id,
+                            Link::Ble => "이름 모르는 폰",
+                        })),
                     ),
                     ("status", json::text(status)),
                     ("reason", json::optional(reason)),
                     ("paired", paired.to_string()),
+                    ("link", json::text(&phone.link.to_string())),
                 ])
             });
         let pairing = state.pairing.as_ref().map_or_else(
             || "null".to_owned(),
             |pairing| {
-                let name = state
-                    .attached
-                    .iter()
-                    .find(|phone| phone.id == pairing.id)
-                    .and_then(|phone| phone.model.clone())
-                    .unwrap_or_else(|| pairing.id.clone());
+                let phone = state.attached.iter().find(|phone| phone.id == pairing.id);
+                let name = match phone {
+                    Some(Phone {
+                        model: Some(model), ..
+                    }) => model.clone(),
+                    Some(Phone {
+                        link: Link::Ble, ..
+                    }) => "이름 모르는 폰".to_owned(),
+                    _ => pairing.id.clone(),
+                };
                 json::object(&[
                     ("id", json::text(&pairing.id)),
                     ("name", json::text(&name)),
@@ -700,6 +726,7 @@ impl Report for Board {
                         .insert(phone.to_owned(), Status::Connected { key });
                 }
                 Note::Paired { key } => {
+                    state.strangers.remove(phone);
                     state.seen.insert(key, phone.to_owned());
                     Self::end_pairing(
                         &mut state,
@@ -717,6 +744,9 @@ impl Report for Board {
                     if Self::is_android(&state, phone) {
                         recheck.push(phone.to_owned());
                     }
+                }
+                Note::Stranger { key } => {
+                    state.strangers.insert(phone.to_owned(), key);
                 }
                 Note::Refused(reason) => {
                     Self::fail_pairing(&mut state, phone, &reason);
@@ -769,6 +799,42 @@ impl Report for Board {
     }
 
     fn phones(&self, source: Source, phones: &[Phone]) {
+        if source.link != Link::Ble {
+            return self.apply_phones(source, phones);
+        }
+        // 블루투스 신호를 잠깐 놓친 기기는 BLE_HOLD 동안 목록에 남긴다. 같은 지문의 새 id 가 보이면 바로 바꾼다.
+        let merged = {
+            let mut state = self.lock();
+            let mut merged = phones.to_vec();
+            let now = Instant::now();
+            let held: Vec<Phone> = state
+                .attached
+                .iter()
+                .filter(|old| state.origin.get(&old.id) == Some(&source))
+                .filter(|old| {
+                    !phones.iter().any(|phone| {
+                        phone.id == old.id || (phone.beacon.is_some() && phone.beacon == old.beacon)
+                    })
+                })
+                .cloned()
+                .collect();
+            let mut keep = HashMap::new();
+            for old in held {
+                let since = state.ble_missing.get(&old.id).copied().unwrap_or(now);
+                if now.duration_since(since) < BLE_HOLD {
+                    keep.insert(old.id.clone(), since);
+                    merged.push(old);
+                }
+            }
+            state.ble_missing = keep;
+            merged
+        };
+        self.apply_phones(source, &merged);
+    }
+}
+
+impl Board {
+    fn apply_phones(&self, source: Source, phones: &[Phone]) {
         let recheck: Vec<String>;
         {
             let mut state = self.lock();
@@ -1098,7 +1164,7 @@ mod tests {
     }
 
     #[test]
-    fn a_registered_phone_shows_bluetooth_and_strangers_stay_hidden() {
+    fn a_registered_phone_shows_bluetooth_and_a_stranger_can_be_registered() {
         let (board, keys, _) = board();
         keys.trust([1; KEY_LEN], "SM A716S", "a").unwrap();
         board.phones(
@@ -1117,10 +1183,74 @@ mod tests {
             snapshot.contains(r#""serial":"a""#),
             "블루투스여도 저장한 일련번호를 보임"
         );
+        let attached = snapshot.split(r#""attached":"#).nth(1).unwrap();
         assert!(
-            snapshot.contains(r#""attached":[]"#),
-            "등록 안 된 블루투스 기기는 숨김"
+            attached.contains(r#""id":"ble:2""#),
+            "등록 안 된 블루투스 기기는 등록할 수 있게 보임"
         );
+        assert!(
+            !attached.contains(r#""id":"ble:1""#),
+            "등록된 기기는 위 등록 줄에만"
+        );
+    }
+
+    #[test]
+    fn an_unregistered_phone_on_usb_and_bluetooth_shows_once() {
+        let (board, _, _) = board();
+        board.phones(USB, &[phone("a")]);
+        board.phones(BLE, &[air([9; KEY_LEN])]);
+        assert!(
+            board.snapshot().contains(r#""id":"ble:1""#),
+            "키를 모르면 따로 보임"
+        );
+        board.note("a", Note::Stranger { key: [9; KEY_LEN] });
+        let snapshot = board.snapshot();
+        assert!(
+            !snapshot.contains(r#""id":"ble:1""#),
+            "같은 키면 블루투스 줄을 숨김: {snapshot}"
+        );
+        assert!(snapshot.contains(r#""id":"a""#));
+        board.phones(USB, &[]);
+        assert!(
+            board.snapshot().contains(r#""id":"ble:1""#),
+            "케이블을 뽑으면 블루투스 줄이 다시 보임"
+        );
+    }
+
+    #[test]
+    fn a_bluetooth_phone_missed_for_a_moment_does_not_blink() {
+        let (board, _, _) = board();
+        board.phones(BLE, &[air([9; KEY_LEN])]);
+        board.phones(BLE, &[]);
+        assert!(
+            board.snapshot().contains(r#""id":"ble:1""#),
+            "잠깐 놓쳐도 줄이 남음"
+        );
+        board.phones(
+            BLE,
+            &[Phone {
+                id: "ble:2".into(),
+                ..air([9; KEY_LEN])
+            }],
+        );
+        let snapshot = board.snapshot();
+        assert!(
+            !snapshot.contains(r#""id":"ble:1""#),
+            "같은 지문의 새 id 로 바뀜: {snapshot}"
+        );
+        assert!(snapshot.contains(r#""id":"ble:2""#));
+    }
+
+    #[test]
+    fn pairing_over_bluetooth_from_the_window() {
+        let (board, _, requests) = board();
+        board.phones(BLE, &[air([9; KEY_LEN])]);
+        board.command(r#"{"pair":"ble:1"}"#);
+        assert!(
+            requests.is_asked("ble:1"),
+            "블루투스 기기도 창에서 등록을 시작함"
+        );
+        assert!(board.snapshot().contains(r#""status":"pairing""#));
     }
 
     #[test]

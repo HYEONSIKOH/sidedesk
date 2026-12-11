@@ -65,6 +65,16 @@ class PhoneLink(context: Context, private val keys: KeyFiles) : ComputerLink {
     override fun music(command: MusicCommand) = owner.music(command)
 
     /** 시작된 상태에서만 다시 연다(앱이 뒤에 있으면 앞으로 올 때 열린다). */
+    override fun reconnect() {
+        if (listener == null) return
+        owner.reset()
+        bluetooth.stop()
+        listener?.close()
+        listener = Listener().also { acceptor.execute(it) }
+        bluetooth.start()
+    }
+
+    /** 시작된 상태에서만 다시 연다(앱이 뒤에 있으면 앞으로 올 때 열린다). */
     override fun restartBluetooth() {
         if (listener == null) return
         bluetooth.stop()

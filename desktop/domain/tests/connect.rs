@@ -607,8 +607,11 @@ fn a_stranger_is_refused_once_and_left_alone() {
     assert_eq!(links.connects.load(Ordering::Relaxed), 1);
     let notes = world.notes.0.lock().unwrap();
     assert!(
-        matches!(&notes[..], [(_, Note::Refused(_)), ..]),
-        "{notes:?}"
+        matches!(
+            &notes[..],
+            [(_, Note::Stranger { .. }), (_, Note::Refused(_)), ..]
+        ),
+        "등록 안 된 폰의 키를 알린 뒤 거절: {notes:?}"
     );
 }
 
@@ -888,6 +891,29 @@ fn bluetooth_ignores_an_unregistered_beacon() {
     });
     assert_eq!(air.connects.load(Ordering::Relaxed), 0);
     assert!(world.notes.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn bluetooth_pairs_an_unregistered_phone_when_asked() {
+    let stranger = Identity::generate();
+    let public = stranger.public;
+    let world = World::new(Vec::new(), Some(true));
+    let mut air = Switch::new(Link::Ble, ble(&public), stranger, Vec::new());
+    air.says = PhoneSays::Yes;
+    run_links(&[&air], &world, || {
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(
+            air.connects.load(Ordering::Relaxed),
+            0,
+            "누르기 전에는 붙지 않음"
+        );
+        world.requests.ask("ble:1");
+        wait_for(|| !world.computer.trusted.lock().unwrap().is_empty());
+    });
+    let trusted = world.computer.trusted.lock().unwrap();
+    assert_eq!(trusted.len(), 1, "블루투스로 짝을 맺어 키를 저장함");
+    assert_eq!(trusted[0].key, public);
+    assert!(!world.requests.is_asked("ble:1"), "요청은 한 번 쓰고 지움");
 }
 
 #[test]
