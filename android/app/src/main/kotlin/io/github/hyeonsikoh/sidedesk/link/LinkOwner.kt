@@ -19,6 +19,10 @@ class LinkOwner(
 ) {
     val state = MutableStateFlow<LinkState>(LinkState.Waiting)
     val answer = AtomicReference<Boolean?>(null)
+
+    /** 컴퓨터가 보낸 새 폰 앱을 받는 곳. 없으면(시험) 받지 않는다. */
+    @Volatile
+    var apps: AppReceiver? = null
     @Volatile var lastName: String? = null
     val perf = MutableStateFlow<Perf?>(null)
     val processes = MutableStateFlow<Processes?>(null)

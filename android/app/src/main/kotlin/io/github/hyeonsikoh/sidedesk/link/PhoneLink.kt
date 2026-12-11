@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
  * 어느 연결이 화면을 쓸지는 [LinkOwner] 가 정한다.
  */
 class PhoneLink(context: Context, private val keys: KeyFiles) : ComputerLink {
-    private val owner = LinkOwner()
+    private val owner = LinkOwner().also { it.apps = appReceiver(context) }
     private val bluetooth = BleLink(context, owner, keys)
     override val state = owner.state
     override val bluetoothProblem = bluetooth.problem
@@ -179,4 +179,32 @@ class PhoneLink(context: Context, private val keys: KeyFiles) : ComputerLink {
             }
         }
     }
+}
+
+/** 받은 새 폰 앱을 안드로이드 설치 창으로 넘긴다. 이 출처의 설치를 허용하지 않았으면 허용 화면을 연다. */
+private fun appReceiver(context: Context): AppReceiver {
+    val app = context.applicationContext
+    return AppReceiver(
+        dir = java.io.File(app.cacheDir, "update"),
+        current = io.github.hyeonsikoh.sidedesk.BuildConfig.VERSION_NAME,
+        canInstall = {
+            if (app.packageManager.canRequestPackageInstalls()) {
+                true
+            } else {
+                val ask = android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:${app.packageName}"),
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { app.startActivity(ask) }
+                false
+            }
+        },
+        install = { file ->
+            val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.update", file)
+            val view = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            app.startActivity(view)
+        },
+    )
 }
