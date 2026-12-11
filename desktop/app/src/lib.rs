@@ -17,8 +17,8 @@ use sidedesk_domain::{
 use sidedesk_link::{AdbLinks, UsbmuxLinks};
 #[cfg(target_os = "macos")]
 use sidedesk_mac::{
-    MacGet, MacKeychain, MacLauncher, MacMeter, MacName as Name, MacPlace, MacPlayer, MacProcesses,
-    MacSpeaker, NowPlaying,
+    ChoosePlayer, MacGet, MacKeychain, MacLauncher, MacMeter, MacName as Name, MacPlace, MacPlayer,
+    MacProcesses, MacSpeaker, NowPlaying,
 };
 use sidedesk_window::{Board, Computer};
 #[cfg(target_os = "windows")]
@@ -292,13 +292,18 @@ fn mac_starter(
     .collect()
 }
 
-/// 시스템 "지금 재생 중"을 읽을 수 있으면 그것을, 아니면 음악 앱과 Spotify 만.
+/// 시스템 "지금 재생 중"(모든 재생 앱). 못 쓰는 동안은 음악 앱과 Spotify 만 읽고 다시 시도한다.
 #[cfg(target_os = "macos")]
 fn player(home: std::path::PathBuf, cache: std::path::PathBuf) -> Box<dyn sidedesk_domain::Player> {
-    match NowPlaying::bundled().and_then(|dir| NowPlaying::find(&dir, home.clone())) {
-        Some(now) => Box::new(now),
-        None => Box::new(MacPlayer::new(home, cache)),
-    }
+    let apps = Box::new(MacPlayer::new(home.clone(), cache));
+    let dir = NowPlaying::bundled();
+    Box::new(ChoosePlayer::new(
+        move || {
+            let found = NowPlaying::find(dir.as_ref()?, home.clone())?;
+            Some(Box::new(found) as Box<dyn sidedesk_domain::Player>)
+        },
+        apps,
+    ))
 }
 
 #[cfg(target_os = "windows")]

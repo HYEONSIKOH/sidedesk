@@ -586,7 +586,7 @@ mod tests {
 
     #[test]
     fn runnable_files_are_refused() {
-        let dir = std::env::temp_dir().join(format!("sidedesk-paths-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("sidedesk-runnable-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let plain = dir.join("note.txt");
         std::fs::write(&plain, b"x").unwrap();
