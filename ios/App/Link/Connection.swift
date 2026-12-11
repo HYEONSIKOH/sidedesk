@@ -171,7 +171,7 @@ final class Connection {
     private func serve(onReady: () -> Void) throws {
         let identity = try keys.identity()
         let started = clock()
-        let session = try makeSession(identity, try keys.computers(), true)
+        let session = try makeSession(identity, try keys.computers(), via == .usb || owner.canTakeBluetoothPairing())
         var heard = clock()
         var ready = false
         var computer = Data()

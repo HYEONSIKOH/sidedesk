@@ -75,6 +75,10 @@ class LinkOwner(
         return generation
     }
 
+    /** 지금 블루투스 짝 맺기를 받을 수 있나. 아니면 세션을 짝 맺기 거절로 열어 PC 에 숫자가 뜨지 않게 한다. */
+    @Synchronized
+    fun canTakeBluetoothPairing(): Boolean = !paused && current == null
+
     /** 블루투스로 온 짝 맺기. 앱이 앞에 있고 다른 연결이 하나도 없을 때만 이어받는다(붙어 있는 연결을 끊지 않는다). */
     @Synchronized
     fun takeBluetoothPairing(close: () -> Unit): Int? {

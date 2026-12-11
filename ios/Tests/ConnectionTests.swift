@@ -116,7 +116,8 @@ struct ConnectionTests {
         let owner = owner()
         _ = owner.takeUsb(close: {})
         let session = FakeSession([.success([.pairingCode("123456")])])
-        _ = run(.bluetooth, session, FakePipe([chunk], clock: clock), owner, limit: 2)
+        let allowed = run(.bluetooth, session, FakePipe([chunk], clock: clock), owner, limit: 2)
+        #expect(!allowed, "USB 가 있으면 처음부터 짝 맺기를 거절해 PC 에 숫자가 뜨지 않음")
         #expect(!states.all.contains(.pairing(code: "123456")))
     }
 

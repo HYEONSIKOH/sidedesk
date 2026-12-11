@@ -66,7 +66,8 @@ class Connection(
     private fun serve(onReady: () -> Unit) {
         val identity = keys.identity()
         val started = System.nanoTime()
-        PhoneSession(identity.privateKey, identity.publicKey, keys.computers(), true).use { session ->
+        val allowPairing = via == Via.Usb || owner.canTakeBluetoothPairing()
+        PhoneSession(identity.privateKey, identity.publicKey, keys.computers(), allowPairing).use { session ->
             session.setName(android.os.Build.MODEL.orEmpty())
             var heard = System.nanoTime()
             var ready = false
