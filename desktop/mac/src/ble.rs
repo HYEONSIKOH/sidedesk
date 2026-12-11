@@ -22,7 +22,9 @@ use objc2_foundation::{
     NSArray, NSData, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSStreamStatus,
     NSString,
 };
-use sidedesk_core::{BEACON_LEN, BLE_INFO, BLE_SERVICE, parse_service_data};
+use sidedesk_core::{
+    BEACON_LEN, BLE_INFO, BLE_MODEL, BLE_SERVICE, parse_model_data, parse_service_data,
+};
 use sidedesk_domain::{Conn, Link, Phone, PhoneLinks, PortError, Received};
 
 /// 이만큼 알림 신호가 안 보이면 목록에서 뺀다(붙어 있는 기기는 빼지 않는다).
@@ -142,6 +144,11 @@ fn service_uuid() -> Retained<CBUUID> {
     unsafe { CBUUID::UUIDWithString(&NSString::from_str(BLE_SERVICE)) }
 }
 
+fn model_uuid() -> Retained<CBUUID> {
+    // SAFETY: 올바른 UUID 문자열
+    unsafe { CBUUID::UUIDWithString(&NSString::from_str(BLE_MODEL)) }
+}
+
 fn info_uuid() -> Retained<CBUUID> {
     // SAFETY: 올바른 UUID 문자열
     unsafe { CBUUID::UUIDWithString(&NSString::from_str(BLE_INFO)) }
@@ -200,16 +207,18 @@ define_class!(
             _rssi: &NSNumber,
         ) {
             // 찾기는 SideDesk 서비스로 걸렀으므로, 서비스 데이터가 없으면 아이폰이다.
-            let carried = match service_data(advertisement) {
+            let carried = match service_data(advertisement, &service_uuid()) {
                 Some(data) => match parse_service_data(&data) {
                     Some(info) => Some(info),
                     None => return,
                 },
                 None => None,
             };
-            // 알림 신호에 이름이 없으면(이름이 길어 빠짐) 블루투스가 기억하는 기기 이름을 쓴다.
+            // 폰 앱이 스캔 응답에 실은 기종 이름을 먼저 쓰고, 없으면 알림 신호 이름, 블루투스가 기억하는 이름 순으로 쓴다.
             // SAFETY: 이 콜백이 넘겨준 기기의 이름 읽기
-            let name = local_name(advertisement)
+            let name = service_data(advertisement, &model_uuid())
+                .and_then(|data| parse_model_data(&data))
+                .or_else(|| local_name(advertisement))
                 .or_else(|| unsafe { peripheral.name() }.map(|name| name.to_string()))
                 .filter(|name| !name.trim().is_empty());
             let id = peripheral_id(peripheral);
@@ -352,16 +361,18 @@ fn scan(central: &CBCentralManager) {
     unsafe { central.scanForPeripheralsWithServices_options(Some(&services), Some(&options)) };
 }
 
-fn service_data(advertisement: &NSDictionary<NSString, AnyObject>) -> Option<Vec<u8>> {
+fn service_data(
+    advertisement: &NSDictionary<NSString, AnyObject>,
+    ours: &CBUUID,
+) -> Option<Vec<u8>> {
     // SAFETY: CoreBluetooth 상수 키
     let value = advertisement.objectForKey(unsafe { CBAdvertisementDataServiceDataKey })?;
     let table = value.downcast::<NSDictionary>().ok()?;
-    let ours = service_uuid();
     for key in table.allKeys().iter() {
         let Ok(uuid) = key.downcast::<CBUUID>() else {
             continue;
         };
-        if uuid.isEqual(Some(&ours)) {
+        if uuid.isEqual(Some(ours)) {
             let data = table.objectForKey(&uuid)?.downcast::<NSData>().ok()?;
             return Some(data.to_vec());
         }

@@ -22,6 +22,8 @@ import android.os.Build
 import android.os.ParcelUuid
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
+import uniffi.sidedesk_core.bleModelData
+import uniffi.sidedesk_core.bleModelUuid
 import uniffi.sidedesk_core.bleServiceData
 import uniffi.sidedesk_core.bleServiceUuid
 import java.util.UUID
@@ -109,7 +111,16 @@ class BleLink(
 
     /** 기기 이름이 길어 스캔 응답에 안 들어가면 이름 없이 다시 알린다. */
     private fun advertise(advertiser: android.bluetooth.le.BluetoothLeAdvertiser, data: AdvertiseData, withName: Boolean) {
-        val response = AdvertiseData.Builder().setIncludeDeviceName(withName).build()
+        // 스캔 응답에는 기종 이름(예: SM-A716S)을 싣는다. 컴퓨터는 등록 전에도 이 이름으로 보인다.
+        // 자리가 모자라 실패하면 응답 없이 다시 알린다.
+        val response = if (withName) {
+            AdvertiseData.Builder()
+                .setIncludeDeviceName(false)
+                .addServiceData(ParcelUuid(UUID.fromString(bleModelUuid())), bleModelData(android.os.Build.MODEL.orEmpty()))
+                .build()
+        } else {
+            AdvertiseData.Builder().build()
+        }
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
             .setConnectable(true)

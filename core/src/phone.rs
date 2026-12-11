@@ -533,6 +533,18 @@ pub fn ble_service_uuid() -> String {
     crate::BLE_SERVICE.to_owned()
 }
 
+/// 스캔 응답에 싣는 기종 이름 서비스 UUID
+#[uniffi::export]
+pub fn ble_model_uuid() -> String {
+    crate::BLE_MODEL.to_owned()
+}
+
+/// 스캔 응답의 기종 이름 서비스 데이터(자리에 맞게 자름)
+#[uniffi::export]
+pub fn ble_model_data(model: String) -> Vec<u8> {
+    crate::model_data(&model)
+}
+
 #[uniffi::export]
 impl PhoneSession {
     #[uniffi::constructor]

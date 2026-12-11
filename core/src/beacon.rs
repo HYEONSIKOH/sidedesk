@@ -32,6 +32,30 @@ pub fn parse_service_data(data: &[u8]) -> Option<(u16, [u8; BEACON_LEN])> {
     Some((psm, mark))
 }
 
+/// 기종 이름을 싣는 서비스 UUID. 스캔 응답에 따로 싣는다(알림 신호 본문은 PSM 과 지문으로 꽉 찬다).
+pub const BLE_MODEL: &str = "5d1d5e5c-7a3b-4c1e-9f20-0b1e5d35c003";
+/// 스캔 응답 31바이트에서 128비트 UUID 서비스 데이터 머리(18바이트)를 빼고 남는 자리 안
+pub const MODEL_DATA_MAX: usize = 12;
+
+/// 기종 이름(예: SM-A716S)을 서비스 데이터로. 길면 글자 경계에서 자른다.
+pub fn model_data(model: &str) -> Vec<u8> {
+    let model = model.trim();
+    let mut end = model.len().min(MODEL_DATA_MAX);
+    while !model.is_char_boundary(end) {
+        end -= 1;
+    }
+    model.as_bytes()[..end].to_vec()
+}
+
+/// 서비스 데이터에서 기종 이름. 비었거나 길거나 글자가 아니면 None.
+pub fn parse_model_data(data: &[u8]) -> Option<String> {
+    if data.len() > MODEL_DATA_MAX {
+        return None;
+    }
+    let text = std::str::from_utf8(data).ok()?.trim();
+    (!text.is_empty() && !text.chars().any(char::is_control)).then(|| text.to_owned())
+}
+
 pub fn service_data(psm: u16, key: &[u8; KEY_LEN]) -> Vec<u8> {
     let mut data = psm.to_be_bytes().to_vec();
     data.extend_from_slice(&beacon(key));
@@ -41,6 +65,24 @@ pub fn service_data(psm: u16, key: &[u8; KEY_LEN]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_data_fits_and_round_trips() {
+        assert_eq!(
+            parse_model_data(&model_data(" SM-A716S ")),
+            Some("SM-A716S".to_owned())
+        );
+        let long = model_data("갤럭시가아주긴이름");
+        assert!(long.len() <= MODEL_DATA_MAX);
+        assert_eq!(
+            parse_model_data(&long),
+            Some("갤럭시가".to_owned()),
+            "글자 경계에서 자름"
+        );
+        assert_eq!(parse_model_data(b""), None);
+        assert_eq!(parse_model_data(&[0xff, 0xfe]), None);
+        assert_eq!(parse_model_data(b"a\nb"), None);
+    }
 
     #[test]
     fn service_data_round_trips() {
