@@ -199,6 +199,7 @@ private fun appReceiver(context: Context): AppReceiver {
                 false
             }
         },
+        verify = { file -> sameApp(app, file) },
         install = { file ->
             val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.update", file)
             val view = android.content.Intent(android.content.Intent.ACTION_VIEW)
@@ -207,4 +208,16 @@ private fun appReceiver(context: Context): AppReceiver {
             app.startActivity(view)
         },
     )
+}
+
+/** 받은 APK 가 지금 깔린 SideDesk 와 같은 패키지, 같은 서명인가. 아니면 그 이유 */
+private fun sameApp(app: Context, file: java.io.File): String? {
+    val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+    val pm = app.packageManager
+    val archive = pm.getPackageArchiveInfo(file.path, flags) ?: return "받은 파일이 앱이 아닙니다"
+    if (archive.packageName != app.packageName) return "SideDesk 가 아닌 앱이라 설치하지 않습니다"
+    val mine = pm.getPackageInfo(app.packageName, flags).signingInfo?.apkContentsSigners.orEmpty().toSet()
+    val theirs = archive.signingInfo?.apkContentsSigners.orEmpty().toSet()
+    if (mine.isEmpty() || mine != theirs) return "서명이 지금 앱과 달라 설치하지 않습니다"
+    return null
 }

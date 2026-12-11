@@ -17,6 +17,8 @@ class AppReceiver(
     private val current: String,
     /** 이 출처의 앱 설치를 허용했나. 아니면 허용 화면을 띄우고 거짓 */
     private val canInstall: () -> Boolean,
+    /** 받은 APK 가 이 앱(같은 패키지, 같은 서명)인가. 아니면 그 이유 */
+    private val verify: (File) -> String? = { null },
     /** 설치 창을 띄운다 */
     private val install: (File) -> Unit,
 ) {
@@ -27,7 +29,19 @@ class AppReceiver(
     private val meta get() = File(dir, "SideDesk-update.sha256")
 
     @Synchronized
-    fun offer(version: String, size: Long, sha256: ByteArray): AppAckInfo {
+    fun offer(version: String, size: Long, sha256: ByteArray): AppAckInfo = guarded { offerNow(version, size, sha256) }
+
+    @Synchronized
+    fun chunk(offset: Long, data: ByteArray): AppAckInfo = guarded { chunkNow(offset, data) }
+
+    /** 저장 공간이 모자라는 등 파일 오류는 연결을 끊지 않고 받지 않음으로 알린다. */
+    private fun guarded(work: () -> AppAckInfo): AppAckInfo = try {
+        work()
+    } catch (error: java.io.IOException) {
+        AppAckInfo(0, REFUSED, "폰에 저장하지 못했습니다(${error.message.orEmpty()})")
+    }
+
+    private fun offerNow(version: String, size: Long, sha256: ByteArray): AppAckInfo {
         if (sha256.size != 32 || size <= 0 || size > MAX_SIZE) return AppAckInfo(0, REFUSED, "보낸 폰 앱이 이상합니다")
         if (!isNewer(version, current)) return AppAckInfo(0, REFUSED, "폰 앱이 이미 $current 입니다")
         dir.mkdirs()
@@ -43,8 +57,7 @@ class AppReceiver(
         return progress()
     }
 
-    @Synchronized
-    fun chunk(offset: Long, data: ByteArray): AppAckInfo {
+    private fun chunkNow(offset: Long, data: ByteArray): AppAckInfo {
         if (size == 0L) return AppAckInfo(0, REFUSED, "보내기 알림을 먼저 받지 못했습니다")
         val have = file.length()
         // 받은 곳이 아니면 버리고 받은 곳부터 다시 달라고 한다.
@@ -73,6 +86,13 @@ class AppReceiver(
             meta.delete()
             size = 0
             return AppAckInfo(0, REFUSED, "받은 폰 앱이 보낸 것과 다릅니다")
+        }
+        // 해시는 보낸 쪽이 정한 값이라, 이 앱이 맞는지(같은 패키지, 같은 서명)는 폰이 따로 본다.
+        verify(file)?.let { reason ->
+            file.delete()
+            meta.delete()
+            size = 0
+            return AppAckInfo(0, REFUSED, reason)
         }
         if (!canInstall()) {
             // 파일은 남겨 두어, 허용한 뒤 다시 보내면 바로 설치 창을 띄운다.

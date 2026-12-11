@@ -12,7 +12,8 @@ class AppReceiverTest {
     private val dir: File = Files.createTempDirectory("update").toFile()
     private val installed = mutableListOf<File>()
     private var allowed = true
-    private fun receiver() = AppReceiver(dir, "0.1.0", { allowed }, { installed += it })
+    private var foreign: String? = null
+    private fun receiver() = AppReceiver(dir, "0.1.0", { allowed }, { foreign }, { installed += it })
     private val apk = ByteArray(100_000) { (it % 251).toByte() }
     private val sha = MessageDigest.getInstance("SHA-256").digest(apk)
 
@@ -68,6 +69,22 @@ class AppReceiverTest {
         allowed = true
         val ack = receiver().offer("0.2.0", apk.size.toLong(), sha)
         assertEquals("허용한 뒤 다시 보내면 바로 설치 창", AppReceiver.INSTALLING, ack.step)
+    }
+
+    @Test
+    fun refusesAnotherApp() {
+        foreign = "SideDesk 가 아닌 앱이라 설치하지 않습니다"
+        val app = receiver()
+        app.offer("0.2.0", apk.size.toLong(), sha)
+        var last = AppAckInfo(0, AppReceiver.RECEIVING)
+        var at = 0
+        while (at < apk.size && last.step == AppReceiver.RECEIVING) {
+            last = app.chunk(at.toLong(), apk.copyOfRange(at, minOf(apk.size, at + 40_000)))
+            at = last.received.toInt().takeIf { last.step == AppReceiver.RECEIVING } ?: apk.size
+        }
+        assertEquals(AppReceiver.REFUSED, last.step)
+        assertEquals(foreign, last.reason)
+        assertTrue("다른 앱이면 설치 창을 띄우지 않음", installed.isEmpty())
     }
 
     @Test
