@@ -32,6 +32,21 @@ class LinkOwnerTest {
     }
 
     @Test
+    fun bluetoothPairingOnlyWhenNothingElseIsConnectedAndTheAppIsInFront() {
+        val usb = owner.takeUsb {}
+        assertEquals("USB 가 있으면 블루투스 짝 맺기는 짐", null, owner.takeBluetoothPairing {})
+        owner.release(usb)
+        owner.pause(true)
+        assertEquals("앱이 뒤에 있으면 짐", null, owner.takeBluetoothPairing {})
+        owner.pause(false)
+        val pairing = owner.takeBluetoothPairing {}
+        assertTrue("아무 연결도 없으면 이어받음", pairing != null)
+        assertEquals("짝 맺는 중에는 다른 블루투스 짝 맺기가 끼어들지 못함", null, owner.takeBluetoothPairing {})
+        owner.ready(pairing!!, mac)
+        assertTrue(owner.isCurrent(pairing))
+    }
+
+    @Test
     fun keepsACommandUntilItsResultComes() {
         connect(mac)
         owner.send(build)

@@ -66,7 +66,7 @@ class Connection(
     private fun serve(onReady: () -> Unit) {
         val identity = keys.identity()
         val started = System.nanoTime()
-        PhoneSession(identity.privateKey, identity.publicKey, keys.computers(), via == Via.Usb).use { session ->
+        PhoneSession(identity.privateKey, identity.publicKey, keys.computers(), true).use { session ->
             session.setName(android.os.Build.MODEL.orEmpty())
             var heard = System.nanoTime()
             var ready = false
@@ -103,7 +103,16 @@ class Connection(
             fun handleEvents(): Boolean {
                 while (true) {
                     when (val event = session.nextEvent() ?: break) {
-                        is PhoneEvent.PairingCode -> show(LinkState.Pairing(event.code))
+                        is PhoneEvent.PairingCode -> {
+                            // 블루투스 짝 맺기는 앱이 앞에 있고 다른 연결이 없을 때만 번호를 띄운다.
+                            if (mine == null) {
+                                mine = owner.takeBluetoothPairing { pipe.close() } ?: run {
+                                    Log.i(TAG, "블루투스 짝 맺기를 받을 수 없음(다른 연결이 있거나 앱이 뒤에 있음)")
+                                    return false
+                                }
+                            }
+                            show(LinkState.Pairing(event.code))
+                        }
                         is PhoneEvent.Paired -> keys.trust(event.computerKey)
                         is PhoneEvent.Ready -> {
                             if (mine == null) {

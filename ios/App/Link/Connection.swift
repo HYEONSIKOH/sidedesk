@@ -153,8 +153,11 @@ final class Connection {
             took = owner.takeUsb(close: close)
             if let took, let computer { owner.ready(took, computer: computer) }
         case .bluetooth:
-            guard let computer else { return false }
-            took = owner.takeBluetooth(computer: computer, close: close)
+            if let computer {
+                took = owner.takeBluetooth(computer: computer, close: close)
+            } else {
+                took = owner.takeBluetoothPairing(close: close)
+            }
         }
         guard let took else {
             Self.log.info("\(String(describing: self.via)) 접속이 이어받지 못함")
@@ -168,7 +171,7 @@ final class Connection {
     private func serve(onReady: () -> Void) throws {
         let identity = try keys.identity()
         let started = clock()
-        let session = try makeSession(identity, try keys.computers(), via == .usb)
+        let session = try makeSession(identity, try keys.computers(), true)
         var heard = clock()
         var ready = false
         var computer = Data()
@@ -218,8 +221,8 @@ final class Connection {
             while let event = session.nextEvent() {
                 switch event {
                 case .pairingCode(let code):
-                    // 짝 맺기는 USB 로만 온다(블루투스 세션은 짝 맺기를 거절한다).
-                    if mine == nil, via == .bluetooth || !take(computer: nil) { return false }
+                    // 블루투스 짝 맺기는 앱이 앞에 있고 다른 연결이 없을 때만 번호를 띄운다.
+                    if mine == nil, !take(computer: nil) { return false }
                     show(.pairing(code: code))
                 case .paired(let key):
                     try keys.trust(key)

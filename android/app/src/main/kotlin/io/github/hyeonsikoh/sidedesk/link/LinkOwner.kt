@@ -75,6 +75,16 @@ class LinkOwner(
         return generation
     }
 
+    /** 블루투스로 온 짝 맺기. 앱이 앞에 있고 다른 연결이 하나도 없을 때만 이어받는다(붙어 있는 연결을 끊지 않는다). */
+    @Synchronized
+    fun takeBluetoothPairing(close: () -> Unit): Int? {
+        if (paused || current != null) return null
+        generation += 1
+        current = Holder(Via.Bluetooth, null, close, generation)
+        answer.set(null)
+        return generation
+    }
+
     /** 이어받았으면 세대 번호, 졌으면 null */
     @Synchronized
     fun takeBluetooth(computer: ByteArray, close: () -> Unit): Int? {
