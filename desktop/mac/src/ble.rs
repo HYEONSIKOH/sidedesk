@@ -207,7 +207,11 @@ define_class!(
                 },
                 None => None,
             };
-            let name = local_name(advertisement);
+            // 알림 신호에 이름이 없으면(이름이 길어 빠짐) 블루투스가 기억하는 기기 이름을 쓴다.
+            // SAFETY: 이 콜백이 넘겨준 기기의 이름 읽기
+            let name = local_name(advertisement)
+                .or_else(|| unsafe { peripheral.name() }.map(|name| name.to_string()))
+                .filter(|name| !name.trim().is_empty());
             let id = peripheral_id(peripheral);
             let hub = self.ivars();
             let mut state = hub.lock();
