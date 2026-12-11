@@ -200,7 +200,7 @@ struct RestModelTests {
     @Test func restsAfterTheTimeAndWakesOnTouch() async throws {
         let settings = MemorySettings()
         let rest = RestModel(settings: settings)
-        #expect(rest.restAfter == .five)
+        #expect(rest.restAfter == .ten)
         #expect(rest.keepOn == .charging)
         rest.setVisible(true)
         #expect(rest.isWaiting)

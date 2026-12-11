@@ -23,7 +23,7 @@ class RestViewModelTest {
     private val main = StandardTestDispatcher()
     private val settings = FakeSettings()
     private val ai = MutableStateFlow(AiScreenState())
-    private val five = RestAfter.Five.millis!!
+    private val wait = RestAfter.Ten.millis!!
 
     @Before
     fun setUp() = Dispatchers.setMain(main)
@@ -44,9 +44,9 @@ class RestViewModelTest {
     private fun alert(id: Long) = AiAlert(id, "s", "문서 정리", AlertKind.Done, 0)
 
     @Test
-    fun restsAfterFiveMinutesWithoutATouch() {
+    fun restsAfterTenMinutesWithoutATouch() {
         val rest = rest()
-        pass(five - 1)
+        pass(wait - 1)
         assertFalse(rest.state.value.resting)
         pass(2)
         assertTrue(rest.state.value.resting)
@@ -55,15 +55,15 @@ class RestViewModelTest {
     @Test
     fun aTouchStartsTheWaitAgainAndWakes() {
         val rest = rest()
-        pass(five - 1_000)
+        pass(wait - 1_000)
         rest.touched()
-        pass(five - 1_000)
+        pass(wait - 1_000)
         assertFalse(rest.state.value.resting)
         pass(2_000)
         assertTrue(rest.state.value.resting)
         rest.touched()
         assertFalse(rest.state.value.resting)
-        pass(five + 1)
+        pass(wait + 1)
         assertTrue(rest.state.value.resting)
     }
 
@@ -81,10 +81,10 @@ class RestViewModelTest {
         for (reason in Hold.entries) {
             val rest = rest()
             rest.hold(reason, true)
-            pass(five * 2)
+            pass(wait * 2)
             assertFalse("$reason", rest.state.value.resting)
             rest.hold(reason, false)
-            pass(five - 1)
+            pass(wait - 1)
             assertFalse("$reason", rest.state.value.resting)
             pass(2)
             assertTrue("$reason", rest.state.value.resting)
@@ -94,7 +94,7 @@ class RestViewModelTest {
     @Test
     fun aHoldWakesTheRestingScreen() {
         val rest = rest()
-        pass(five + 1)
+        pass(wait + 1)
         rest.hold(Hold.Pairing, true)
         assertFalse(rest.state.value.resting)
     }
@@ -102,17 +102,17 @@ class RestViewModelTest {
     @Test
     fun hidingWakesAndStopsTheWait() {
         val rest = rest()
-        pass(five + 1)
+        pass(wait + 1)
         rest.setVisible(false)
         assertFalse(rest.state.value.resting)
-        pass(five * 2)
+        pass(wait * 2)
         assertFalse(rest.state.value.resting)
     }
 
     @Test
     fun showsAnAlertWhileRestingWithoutWaking() {
         val rest = rest()
-        pass(five + 1)
+        pass(wait + 1)
         ai.value = AiScreenState(alert = alert(1))
         main.scheduler.runCurrent()
         assertTrue(rest.state.value.resting)
@@ -126,11 +126,11 @@ class RestViewModelTest {
     fun wakesOnAFreshAlertWhenAskedAndWaitsAgain() {
         settings.wakeOnAlert = true
         val rest = rest()
-        pass(five + 1)
+        pass(wait + 1)
         ai.value = AiScreenState(alert = alert(1))
         main.scheduler.runCurrent()
         assertFalse(rest.state.value.resting)
-        pass(five + 1)
+        pass(wait + 1)
         assertTrue(rest.state.value.resting)
     }
 
@@ -138,7 +138,7 @@ class RestViewModelTest {
     fun aLateAlertDoesNotWake() {
         settings.wakeOnAlert = true
         val rest = rest()
-        pass(five + 1)
+        pass(wait + 1)
         ai.value = AiScreenState(alert = alert(1), alertLate = true)
         main.scheduler.runCurrent()
         assertTrue(rest.state.value.resting)
@@ -152,7 +152,7 @@ class RestViewModelTest {
         val ai = io.github.hyeonsikoh.sidedesk.ai.AiViewModel(link, { buzzes += 1 }) { 0L }
         val rest = RestViewModel(settings, ai.state).also { it.setVisible(true) }
         main.scheduler.runCurrent()
-        pass(five + 1)
+        pass(wait + 1)
         link.alerts.tryEmit(alert(1))
         main.scheduler.runCurrent()
         assertTrue(rest.state.value.resting)
@@ -176,7 +176,7 @@ class RestViewModelTest {
     @Test
     fun losingFocusDoesNotWake() {
         val rest = rest()
-        pass(five + 1)
+        pass(wait + 1)
         rest.hold(Hold.NoFocus, true)
         assertTrue(rest.state.value.resting)
         rest.hold(Hold.Confirm, true)
@@ -189,7 +189,7 @@ class RestViewModelTest {
         val desk = io.github.hyeonsikoh.sidedesk.desk.DeskViewModel(link) { 1L }
         val rest = rest()
         desk.setVisible(true)
-        pass(five + 1)
+        pass(wait + 1)
         desk.setResting(rest.state.value.resting)
         // 접고 펴서 다시 만들 때: onStop(바뀌는 중) 뒤 onStart
         desk.setVisible(false)
@@ -217,7 +217,7 @@ class RestViewModelTest {
         val rest = rest()
         assertEquals(KeepOn.Always, rest.state.value.keepOn)
         assertEquals(Vibration.Normal, rest.state.value.vibration)
-        assertEquals(RestAfter.Five, rest.state.value.restAfter)
+        assertEquals(RestAfter.Ten, rest.state.value.restAfter)
         rest.setVibration(Vibration.Off)
         rest.setWakeOnAlert(true)
         rest.setKeepOn(KeepOn.Never)
