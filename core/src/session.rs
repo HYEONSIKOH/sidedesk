@@ -129,6 +129,10 @@ pub struct Session {
     name: String,
     /// 상대가 알린 기종 이름
     peer_name: Option<String>,
+    /// 내가 알릴 앱 버전(폰만)
+    app_version: String,
+    /// 상대 폰이 알린 앱 버전
+    peer_app_version: Option<String>,
 }
 
 impl Session {
@@ -145,6 +149,16 @@ impl Session {
     /// 상대 폰이 알린 기종 이름. 옛 앱이면 없음.
     pub fn peer_name(&self) -> Option<&str> {
         self.peer_name.as_deref()
+    }
+
+    /// 연결할 때 상대에게 알릴 앱 버전. 폰만 쓴다.
+    pub fn set_app_version(&mut self, version: &str) {
+        self.app_version = version.trim().chars().take(MAX_NAME).collect();
+    }
+
+    /// 상대 폰이 알린 앱 버전. 옛 앱이면 없음.
+    pub fn peer_app_version(&self) -> Option<&str> {
+        self.peer_app_version.as_deref()
     }
 
     /// 폰 쪽에서 상대가 등록을 원해도 받지 않는다(블루투스 연결). 등록 요청은 `NotPaired` 로 끊는다.
@@ -180,6 +194,8 @@ impl Session {
             failed: None,
             name: String::new(),
             peer_name: None,
+            app_version: String::new(),
+            peer_app_version: None,
         }
     }
 
@@ -350,6 +366,7 @@ impl Session {
             knows_you,
             wants_pairing: self.wants_pairing,
             name: self.name.clone(),
+            app_version: self.app_version.clone(),
         }))
     }
 
@@ -380,6 +397,8 @@ impl Session {
             (Stage::Intro, Body::Intro(intro)) => {
                 let name: String = intro.name.trim().chars().take(MAX_NAME).collect();
                 self.peer_name = (!name.is_empty()).then_some(name);
+                let version: String = intro.app_version.trim().chars().take(MAX_NAME).collect();
+                self.peer_app_version = (!version.is_empty()).then_some(version);
                 let pairing = match self.role {
                     Role::Computer => self.wants_pairing,
                     Role::Phone => intro.wants_pairing,
@@ -457,7 +476,10 @@ impl Session {
                 | Body::Artwork(_)
                 | Body::Volume(_)
                 | Body::MusicCommand(_)
-                | Body::AnswerAsk(_)),
+                | Body::AnswerAsk(_)
+                | Body::AppOffer(_)
+                | Body::AppChunk(_)
+                | Body::AppAck(_)),
             ) => {
                 self.events.push_back(Event::Message(body));
                 Ok(())
@@ -618,6 +640,23 @@ mod tests {
         assert!(pair.computer.is_ready());
         assert_eq!(pair.computer.peer_name(), Some("iPad Air 4"));
         assert_eq!(pair.phone.peer_name(), None, "컴퓨터는 이름을 보내지 않음");
+    }
+
+    #[test]
+    fn the_phone_tells_its_app_version() {
+        let (computer, phone) = keys();
+        assert_eq!(
+            known(&computer, &phone).computer.peer_app_version(),
+            None,
+            "옛 앱"
+        );
+        let mut told = Session::new(Role::Phone, &phone, vec![computer.public], false);
+        told.set_app_version(" 0.2.0 ");
+        let pair = Pair::new(
+            Session::new(Role::Computer, &computer, vec![phone.public], false),
+            told,
+        );
+        assert_eq!(pair.computer.peer_app_version(), Some("0.2.0"));
     }
 
     #[test]

@@ -76,6 +76,17 @@ pub enum PhoneEvent {
     Volume {
         value: VolumeInfo,
     },
+    /// 컴퓨터가 새 폰 앱을 보내려 한다. 받을지 정해 `app_ack` 로 답한다.
+    AppOffer {
+        version: String,
+        size: u64,
+        sha256: Vec<u8>,
+    },
+    /// 새 폰 앱 조각
+    AppChunk {
+        offset: u64,
+        data: Vec<u8>,
+    },
 }
 
 /// 폰에 보이는 자료. 시계는 폰이 혼자 그리므로 없다.
@@ -634,6 +645,25 @@ impl PhoneSession {
         self.lock().set_name(&name);
     }
 
+    /// 연결 전에 앱 버전을 정한다. 컴퓨터가 폰 앱 업데이트가 필요한지 본다.
+    pub fn set_app_version(&self, version: String) {
+        self.lock().set_app_version(&version);
+    }
+
+    /// 받은 만큼과 상태를 알린다. step: 0 더 받음, 1 설치 창 띄움, 2 받지 않음
+    pub fn app_ack(&self, received: u64, step: u8, reason: String) -> Result<(), LinkError> {
+        let step = match step {
+            1 => crate::AppStep::Installing,
+            2 => crate::AppStep::Refused,
+            _ => crate::AppStep::Receiving,
+        };
+        Ok(self.lock().send(Body::AppAck(crate::AppAck {
+            received,
+            step: step as i32,
+            reason,
+        }))?)
+    }
+
     pub fn feed(&self, bytes: Vec<u8>) -> Result<(), LinkError> {
         Ok(self.lock().feed(&bytes)?)
     }
@@ -694,6 +724,15 @@ impl PhoneSession {
                 Event::Message(Body::Artwork(art)) => Some(PhoneEvent::Artwork {
                     hash: art.hash,
                     jpeg: art.jpeg,
+                }),
+                Event::Message(Body::AppOffer(offer)) => Some(PhoneEvent::AppOffer {
+                    version: offer.version,
+                    size: offer.size,
+                    sha256: offer.sha256,
+                }),
+                Event::Message(Body::AppChunk(chunk)) => Some(PhoneEvent::AppChunk {
+                    offset: chunk.offset,
+                    data: chunk.data,
                 }),
                 Event::Message(Body::Volume(volume)) => Some(PhoneEvent::Volume {
                     value: volume.into(),
