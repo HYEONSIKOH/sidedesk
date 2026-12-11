@@ -92,6 +92,14 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun noReconnectButtonWhenTheComputerMustRegisterThePhone() {
+        val home = HomeViewModel(link)
+        link.state.value = LinkState.Failed("등록되지 않은 컴퓨터입니다", retry = false)
+        assertEquals(true, home.state.value.offline)
+        assertEquals(false, home.state.value.canRetry)
+    }
+
+    @Test
     fun dimsTheLastNameWhenLost() {
         val home = HomeViewModel(link)
         link.state.value = LinkState.Connected("맥")

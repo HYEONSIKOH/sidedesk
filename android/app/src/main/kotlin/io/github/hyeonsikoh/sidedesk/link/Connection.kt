@@ -43,7 +43,7 @@ class Connection(
         } catch (error: LinkException) {
             Log.w(TAG, "연결 오류", error)
             // 블루투스로 등록을 원하거나 모르는 컴퓨터면 화면을 바꾸지 않고 끊는다.
-            show(LinkState.Failed(reason(error)))
+            show(LinkState.Failed(reason(error), retry = error is LinkException.Broken || error is LinkException.Rejected))
         } catch (error: IOException) {
             Log.w(TAG, "접속이 끊김", error)
             show(if (ready) LinkState.Lost(owner.lastName) else LinkState.Waiting)
@@ -352,7 +352,7 @@ class Connection(
 
         fun reason(error: LinkException) = when (error) {
             is LinkException.Version -> "컴퓨터와 버전이 다릅니다. 두 앱을 최신 버전으로 업데이트하세요"
-            is LinkException.NotPaired -> "등록되지 않은 컴퓨터입니다\n컴퓨터의 SideDesk 설정에서 이 기기를 등록하세요"
+            is LinkException.NotPaired -> "등록되지 않은 컴퓨터입니다\n컴퓨터의 SideDesk 설정 창 기기 칸에서 이 폰의 등록을 누르세요"
             is LinkException.Rejected -> "등록을 취소했습니다"
             is LinkException.Broken -> "연결 오류: ${error.reason}"
         }

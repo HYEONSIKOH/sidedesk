@@ -29,6 +29,8 @@ data class HomeState(
     val offline: Boolean = false,
     /** '다시 연결'을 누른 뒤 붙거나 기다림이 끝날 때까지 '다시 연결하는 중'을 보인다. */
     val retrying: Boolean = false,
+    /** 폰에서 다시 연결해 볼 만한가. 등록 안 됨, 버전 다름은 컴퓨터에서 고쳐야 해서 거짓 */
+    val canRetry: Boolean = true,
 )
 
 /** 연결이 이만큼 없으면 '다시 연결' 안내를 띄운다. */
@@ -83,6 +85,6 @@ class HomeViewModel(private val link: ComputerLink, offlineAfterMillis: Long = O
         is LinkState.Pairing -> HomeState(pairingCode = link.code)
         is LinkState.Connected -> HomeState(computerName = link.computerName)
         is LinkState.Lost -> HomeState(computerName = link.computerName, dimmed = true)
-        is LinkState.Failed -> HomeState(problem = link.reason)
+        is LinkState.Failed -> HomeState(problem = link.reason, canRetry = link.retry)
     }
 }

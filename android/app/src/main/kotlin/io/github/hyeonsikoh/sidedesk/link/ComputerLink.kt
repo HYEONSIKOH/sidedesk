@@ -15,7 +15,8 @@ sealed interface LinkState {
     /** 끊겼다. 마지막 이름을 흐리게 보인다. */
     data class Lost(val computerName: String?) : LinkState
 
-    data class Failed(val reason: String) : LinkState
+    /** retry 가 거짓이면 폰에서 다시 해도 소용없다(컴퓨터에서 등록하거나 앱을 올려야 함). */
+    data class Failed(val reason: String, val retry: Boolean = true) : LinkState
 }
 
 interface ComputerLink {

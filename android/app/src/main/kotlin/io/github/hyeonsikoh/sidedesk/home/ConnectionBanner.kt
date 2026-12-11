@@ -59,6 +59,8 @@ fun ConnectionBanner(state: HomeState, onReconnect: () -> Unit, modifier: Modifi
                 CircularProgressIndicator(Modifier.size(22.dp), color = Palette.accent, strokeWidth = 2.5.dp)
                 return@Row
             }
+            // 등록 안 됨처럼 폰에서 할 일이 없으면 단추를 두지 않는다.
+            if (!state.canRetry) return@Row
             Spacer(Modifier.width(4.dp))
             Text(
                 "다시 연결",
