@@ -116,13 +116,15 @@ fn run(
     confirming: &std::cell::Cell<bool>,
 ) -> Result<Ended, ServeError> {
     let identity = context.keys.identity()?;
-    let trusted = context
+    let trusted: Vec<[u8; KEY_LEN]> = context
         .keys
         .trusted()?
         .into_iter()
         .map(|paired| paired.key)
         .collect();
-    let mut session = Session::new(Role::Computer, &identity, trusted, pairing);
+    let mut session = Session::new(Role::Computer, &identity, trusted.clone(), pairing);
+    // 등록 안 된 폰이면 키를 받는 즉시 한 번 알린다(폰이 먼저 끊어도 같은 폰의 블루투스 줄과 합칠 수 있게).
+    let mut told_stranger = false;
     let id = phone.id.as_str();
     let mut peer = None;
     let mut _hold = None;
@@ -268,14 +270,15 @@ fn run(
         match conn.receive(&mut buffer)? {
             Received::Bytes(count) => {
                 heard = Instant::now();
-                if let Err(error) = session.feed(&buffer[..count]) {
-                    if error == SessionError::NotPaired
-                        && let Some(key) = session.peer_key()
-                    {
-                        context.report.note(id, Note::Stranger { key });
-                    }
-                    return Err(error.into());
+                let fed = session.feed(&buffer[..count]);
+                if !told_stranger
+                    && let Some(key) = session.peer_key()
+                    && !trusted.contains(&key)
+                {
+                    told_stranger = true;
+                    context.report.note(id, Note::Stranger { key });
                 }
+                fed?;
                 if confirming.get()
                     && let Some(key) = peer
                 {
