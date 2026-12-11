@@ -538,9 +538,13 @@ impl Board {
                         "installing",
                         state.installing.contains(&phone.id).to_string(),
                     ),
+                    // 블루투스 id 는 읽을 수 없는 긴 주소라, 이름을 모르면 대신 보일 말을 쓴다.
                     (
                         "name",
-                        json::text(phone.model.as_deref().unwrap_or(&phone.id)),
+                        json::text(phone.model.as_deref().unwrap_or(match phone.link {
+                            Link::Usb => &phone.id,
+                            Link::Ble => "이름 모르는 폰",
+                        })),
                     ),
                     ("status", json::text(status)),
                     ("reason", json::optional(reason)),
@@ -551,12 +555,16 @@ impl Board {
         let pairing = state.pairing.as_ref().map_or_else(
             || "null".to_owned(),
             |pairing| {
-                let name = state
-                    .attached
-                    .iter()
-                    .find(|phone| phone.id == pairing.id)
-                    .and_then(|phone| phone.model.clone())
-                    .unwrap_or_else(|| pairing.id.clone());
+                let phone = state.attached.iter().find(|phone| phone.id == pairing.id);
+                let name = match phone {
+                    Some(Phone {
+                        model: Some(model), ..
+                    }) => model.clone(),
+                    Some(Phone {
+                        link: Link::Ble, ..
+                    }) => "이름 모르는 폰".to_owned(),
+                    _ => pairing.id.clone(),
+                };
                 json::object(&[
                     ("id", json::text(&pairing.id)),
                     ("name", json::text(&name)),
