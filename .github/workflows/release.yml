@@ -1,7 +1,8 @@
 name: 배포 파일
 
 # 배포 파일을 만들어 비밀값과 개인 정보 검사를 통과한 것만 Actions 산출물로 올린다.
-# Release, 태그를 만들지 않고 공개하지 않는다(공개는 사람이 정한다). 저장소 비밀값을 쓰지 않는다.
+# 사람이 태그 v<버전> 을 올렸을 때만 GitHub 릴리즈를 만들어 공개한다(publish 작업). 태그는 이 작업이 만들지 않는다.
+# 저장소 비밀값은 안드로이드 서명 키 넷만 쓴다. 없으면 서명 없는 APK 를 만들고 릴리즈는 막는다.
 # ci.yml 의 sidedesk-windows-dev 는 경로 바꾸기와 검사를 거치지 않은 개발 확인용이다. 배포는 여기 windows 작업.
 # run 단계에는 이벤트에서 온 글(제목, 본문, 브랜치 이름)을 넣지 않는다.
 
@@ -9,6 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [develop, main]
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -79,11 +81,15 @@ jobs:
           retention-days: 14
 
   android:
-    name: Android APK (서명 없음)
+    name: Android APK
     runs-on: macos-latest
     timeout-minutes: 60
     env:
       NDK_VERSION: 27.2.12479018
+      KEYSTORE_BASE64: ${{ secrets.SIDEDESK_KEYSTORE_BASE64 }}
+      SIDEDESK_KEYSTORE_PASSWORD: ${{ secrets.SIDEDESK_KEYSTORE_PASSWORD }}
+      SIDEDESK_KEY_ALIAS: ${{ secrets.SIDEDESK_KEY_ALIAS }}
+      SIDEDESK_KEY_PASSWORD: ${{ secrets.SIDEDESK_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -103,7 +109,15 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
           fi
           echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
-      # 키가 없는 CI 는 서명하지 않은 SideDesk-<버전>-unsigned.apk 를 만든다(gradle 이 core 도 같이 빌드).
+      # 비밀값에 키가 있으면 작업 임시 폴더에 풀어 둔다. 없으면 gradle 이 서명하지 않은 -unsigned.apk 를 만든다.
+      - name: 서명 키
+        shell: bash
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            store="$RUNNER_TEMP/sidedesk.keystore"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+            echo "SIDEDESK_KEYSTORE=$store" >> "$GITHUB_ENV"
+          fi
       - name: Gradle
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
@@ -111,8 +125,8 @@ jobs:
         # pipefail 로 unzip, readelf 가 실패하면 멈춘다.
         shell: bash
         run: |
-          apk=$(ls android/app/build/outputs/apk/release/SideDesk-*-unsigned.apk)
-          echo "서명 없음: $(basename "$apk")"
+          apk=$(ls android/app/build/outputs/apk/release/SideDesk-*.apk)
+          echo "만든 파일: $(basename "$apk")"
           cargo_home=${CARGO_HOME:-$HOME/.cargo}
           rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
           python3 -I scripts/check_secrets.py --artifact "$apk" --forbid "$HOME" \
@@ -124,9 +138,52 @@ jobs:
           # LOAD 가 하나도 없거나 하나라도 0x4000 이 아니면 실패
           "$readelf" -l "$RUNNER_TEMP/core.so" \
             | awk '/LOAD/ { n++; if ($NF != "0x4000") bad = 1 } END { exit (bad || n == 0) }'
+          # 키로 서명했으면 서명이 맞는지 본다.
+          case "$apk" in *-unsigned.apk) ;; *) "$tools/apksigner" verify "$apk" ;; esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sidedesk-android
-          path: android/app/build/outputs/apk/release/SideDesk-*-unsigned.apk
+          path: android/app/build/outputs/apk/release/SideDesk-*.apk
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    name: 릴리즈 올리기
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [repo, mac, windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+      # 태그와 Cargo.toml 버전이 같고, 세 파일이 다 있고, 안드로이드가 서명돼 있어야 올린다.
+      - name: 확인과 체크섬
+        shell: bash
+        run: |
+          version=$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p && /^version/{gsub(/[" ]/,"",$0); sub(/version=/,""); print; exit}' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "태그($GITHUB_REF_NAME)가 Cargo.toml 버전(v$version)과 다릅니다"; exit 1
+          fi
+          cd dist
+          for f in "SideDesk-$version-mac.dmg" "SideDesk-$version-windows-x64.zip" "SideDesk-$version.apk"; do
+            [ -f "$f" ] || { echo "없음: $f (안드로이드면 서명 키 비밀값 확인)"; exit 1; }
+          done
+          ls -1 | grep -v unsigned
+          sha256sum "SideDesk-$version-mac.dmg" "SideDesk-$version-windows-x64.zip" "SideDesk-$version.apk" > SHA256SUMS.txt
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: 릴리즈
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "SideDesk $VERSION" --generate-notes \
+            "SideDesk-$VERSION-mac.dmg" "SideDesk-$VERSION-windows-x64.zip" "SideDesk-$VERSION.apk" SHA256SUMS.txt
