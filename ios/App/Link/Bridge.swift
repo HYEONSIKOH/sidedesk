@@ -174,6 +174,9 @@ final class BridgeSession: CoreSession {
             )
         case .commandResult(let id, let ok, let reason):
             return .commandResult(requestId: id, ok: ok, reason: reason)
+        case .appOffer, .appChunk:
+            // 아이폰은 앱스토어 밖에서 앱을 설치할 수 없다. 앱 버전을 알리지 않으므로 컴퓨터도 보내지 않는다.
+            return nil
         case .weather(let value):
             return .weather(
                 Weather(
