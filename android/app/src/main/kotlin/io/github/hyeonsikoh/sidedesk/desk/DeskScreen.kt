@@ -120,7 +120,13 @@ class DeskActions(
 )
 
 /** AI 세션 쪽 상태와 할 일 */
-class AiPart(val state: AiScreenState, val selectTab: (ForgeTab) -> Unit) {
+/** pick 은 질문 글과 선택지, send 는 고른 답 보내기 */
+class AiPart(
+    val state: AiScreenState,
+    val pick: (String, String) -> Unit = { _, _ -> },
+    val send: () -> Unit = {},
+    val selectTab: (ForgeTab) -> Unit,
+) {
     companion object {
         val EMPTY = AiPart(AiScreenState()) {}
     }
@@ -289,7 +295,8 @@ private fun HomeBigNow(clock: ClockPart) = HomeBig(clock.state, rememberNow(cloc
 private fun HomeTileNow(clock: ClockPart, modifier: Modifier) = HomeTile(clock.state, rememberNow(clock.now), modifier)
 
 @Composable
-private fun AiBigNow(ai: AiPart, time: () -> Long) = AiBig(ai.state, rememberNow(time), ai.selectTab)
+private fun AiBigNow(ai: AiPart, time: () -> Long) =
+    AiBig(ai.state, rememberNow(time), ai.selectTab, onPick = ai.pick, onSend = ai.send)
 
 @Composable
 private fun MusicBigNow(music: MusicPart) =

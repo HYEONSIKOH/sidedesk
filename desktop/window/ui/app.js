@@ -101,6 +101,7 @@ function render(next) {
   notice.classList.toggle('calm', Boolean(state.notice && state.notice.good));
 
   renderWeather(state.weather);
+  renderClaude(state.claudeAnswers);
 
   $('computer-name').textContent = state.computer.name;
   $('version').textContent = state.computer.version;
@@ -117,6 +118,17 @@ function render(next) {
     $('pairing-yes').disabled = !code || waiting;
     $('pairing-no').disabled = !code || waiting;
   }
+}
+
+function renderClaude(on) {
+  const shown = on === true || on === false;
+  $('claude-label').hidden = !shown;
+  $('claude-row').hidden = !shown;
+  document.querySelectorAll('.segment [data-claude]').forEach((b) => {
+    const picked = b.dataset.claude === String(on);
+    b.classList.toggle('on', picked);
+    b.setAttribute('aria-checked', String(picked));
+  });
 }
 
 function renderWeather(weather) {
@@ -139,6 +151,8 @@ function renderWeather(weather) {
 }
 
 document.querySelectorAll('.menu-item').forEach((b) => b.addEventListener('click', () => show(b.dataset.page)));
+document.querySelectorAll('.segment [data-claude]').forEach((b) =>
+  b.addEventListener('click', () => send({ 'claude-answers': b.dataset.claude === 'true' })));
 $('weather-choice').addEventListener('change', (event) => send({ weather: event.target.value }));
 // 키는 보낸 뒤 칸을 비우고 어디에도 남기지 않는다.
 $('kma-put').addEventListener('click', () => {

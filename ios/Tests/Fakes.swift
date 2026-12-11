@@ -188,6 +188,10 @@ final class FakeSession: CoreSession {
     func runShortcut(requestId: UInt64, shortcutId: UInt32, book: UInt64) throws { shortcuts.append((requestId, shortcutId, book)) }
 
     func musicCommand(requestId: UInt64, action: MusicAction, level: Int) throws { music.append((requestId, action, level)) }
+
+    var answered: [(UInt64, String, [AiAnswer])] = []
+
+    func answerAsk(requestId: UInt64, askId: String, answers: [AiAnswer]) throws { answered.append((requestId, askId, answers)) }
 }
 
 let mac = Data(repeating: 7, count: 32)

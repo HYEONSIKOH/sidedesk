@@ -218,6 +218,14 @@ fn run(
                         subscriber.run_shortcut(&command);
                     }
                 }
+                Event::Message(Body::AnswerAsk(command)) if subscriber.is_some() => {
+                    // 답은 PC 에서 일을 이어가게 하므로 명령마다 등록이 남아 있는지 본다.
+                    if !is_trusted(context, peer)? {
+                        return Err(ServeError::Forgotten);
+                    }
+                    let result = context.hub.answer(&command);
+                    session.send(Body::CommandResult(result))?;
+                }
                 Event::Message(Body::KillProcess(command)) if subscriber.is_some() => {
                     // Ping 주기를 기다리지 않고, 명령마다 등록이 남아 있는지 본다.
                     if !is_trusted(context, peer)? {

@@ -39,6 +39,10 @@ import io.github.hyeonsikoh.sidedesk.link.Shortcut
 import io.github.hyeonsikoh.sidedesk.link.Toggle
 import io.github.hyeonsikoh.sidedesk.shortcut.ShortcutState
 import io.github.hyeonsikoh.sidedesk.link.AiAlert
+import io.github.hyeonsikoh.sidedesk.link.AiAsk
+import io.github.hyeonsikoh.sidedesk.link.AiOption
+import io.github.hyeonsikoh.sidedesk.link.AiQuestion
+import io.github.hyeonsikoh.sidedesk.ai.AskView
 import io.github.hyeonsikoh.sidedesk.link.AiSession
 import io.github.hyeonsikoh.sidedesk.link.AiState
 import io.github.hyeonsikoh.sidedesk.link.AiTool
@@ -127,6 +131,34 @@ class DeskShots(private val device: String, private val width: Int, private val 
             forge = Forge(ForgeCounts(ForgeState.Ok, 0, 0, 2), ForgeCounts(ForgeState.SignedOut, 0, 0, 0)),
         )
         val ALERT = AiAlert(7, "3", "문서 정리", AlertKind.Done, NOW)
+
+        private val QUESTION = AiAsk(
+            "q",
+            listOf(
+                AiQuestion(
+                    "로그인 화면은 어떤 방식으로 만들까요?",
+                    "방식",
+                    listOf(
+                        AiOption("이메일과 비밀번호 (추천)", "가장 흔한 방식입니다. 비밀번호 찾기도 함께 만듭니다."),
+                        AiOption("소셜 로그인", "구글, 애플 계정으로 들어옵니다."),
+                    ),
+                    multi = false,
+                ),
+                AiQuestion(
+                    "함께 넣을 것을 고르세요",
+                    "추가",
+                    listOf(AiOption("자동 로그인", ""), AiOption("2단계 인증", "인증 앱 번호를 한 번 더 받습니다."), AiOption("로그인 기록", "")),
+                    multi = true,
+                ),
+            ),
+        )
+        val ASKING = AiScreenState(
+            sessions = listOf(waiting) + SESSIONS.drop(1),
+            busy = 2,
+            waiting = true,
+            forge = AI.forge,
+            ask = AskView(QUESTION, "로그인 화면", picks = mapOf(QUESTION.questions[0].question to setOf("이메일과 비밀번호 (추천)"))),
+        )
 
         /** 시계 옮김이 가장 끝(+12, +12)인 시각. NOW 에서 몇 분 뒤 */
         val EDGE: Long = (0L until 9L).map { NOW + it * 60_000 }.first { shiftAt(it / 60_000) == (12 to 12) }
@@ -252,6 +284,7 @@ class DeskShots(private val device: String, private val width: Int, private val 
             shot("ai-gitlab-signed-out", theme, desk(Screen.Ai), clock(theme = theme), ai = AI.copy(tab = ForgeTab.GitLab))
             shot("ai-forge-missing", theme, desk(Screen.Ai), clock(theme = theme), ai = AI.copy(forge = Forge(counts(ForgeState.Missing), counts(ForgeState.Failed))))
             shot("ai-lost", theme, desk(Screen.Ai, dimmed = true), clock(theme = theme, dimmed = true), ai = AI.copy(dimmed = true))
+            shot("ai-ask", theme, desk(Screen.Ai), clock(theme = theme), ai = ASKING)
             shot("ai-alert-card", theme, desk(Screen.Ai), clock(theme = theme), ai = AI.copy(alert = ALERT))
             shot("home-ai-alert", theme, desk(), clock(theme = theme), ai = AI.copy(alert = ALERT))
             shot("keys", theme, desk(Screen.Shortcuts), clock(theme = theme))

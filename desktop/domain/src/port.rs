@@ -3,7 +3,9 @@ use std::fmt;
 use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 
-use sidedesk_core::{AiTool, BEACON_LEN, Forge, Identity, KEY_LEN, Performance, Process, Weather};
+use sidedesk_core::{
+    AiQuestion, AiTool, BEACON_LEN, Forge, Identity, KEY_LEN, Performance, Process, Weather,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
@@ -352,6 +354,31 @@ pub struct SessionFacts {
 pub trait SessionLog: Send + Sync {
     /// 바뀐 파일만 읽고 지금 아는 세션 전부를 돌려준다.
     fn poll(&self) -> Result<Vec<SessionFacts>, PortError>;
+}
+
+/// 클로드 훅이 넘긴, 답을 기다리는 선택지 질문 묶음
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingAsk {
+    /// 질문 묶음 번호. 폰에 그대로 보낸다.
+    pub id: String,
+    /// `SessionFacts::key` 와 같은 꼴("claude:<세션 번호>")
+    pub session: String,
+    pub questions: Vec<AiQuestion>,
+    /// 훅이 넘긴 때
+    pub at: std::time::SystemTime,
+}
+
+/// 질문마다 고른 선택지. 질문 순서 그대로.
+pub type Picked = Vec<(String, Vec<String>)>;
+
+/// 클로드 훅과 주고받는 질문함. 오류 문장에 질문 내용을 넣지 않는다.
+pub trait AskBox: Send + Sync {
+    /// 지금 답을 기다리는 질문 전부
+    fn pending(&self) -> Result<Vec<PendingAsk>, PortError>;
+    /// 고른 답을 훅에 넘긴다.
+    fn answer(&self, id: &str, picked: &Picked) -> Result<(), PortError>;
+    /// 질문을 거둔다(터미널에서 먼저 답했거나 세션이 끝남). 훅은 답 없이 끝난다.
+    fn withdraw(&self, id: &str);
 }
 
 /// GitHub, GitLab 수. 실패도 상태로 돌려준다.

@@ -6,15 +6,15 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use sidedesk_core::{
-    Body, CommandResult, KillProcess, Location, MusicCommand, Performance, Process, Processes,
-    RunShortcut, Subscribe, View,
+    AnswerAsk, Body, CommandResult, KillProcess, Location, MusicCommand, Performance, Process,
+    Processes, RunShortcut, Subscribe, View,
 };
 
 use crate::ai::{AiBook, AiCadence};
 use crate::deck::{Deck, TOGGLE_EVERY};
 use crate::music::Jukebox;
 use crate::port::{
-    Forges, HerePlace, Meter, Place, PortError, ProcessTable, SessionLog, WeatherSource,
+    AskBox, Forges, HerePlace, Meter, Place, PortError, ProcessTable, SessionLog, WeatherSource,
 };
 use crate::weather::{Book, WeatherCadence};
 
@@ -196,6 +196,7 @@ pub struct Hub {
     wall: Wall,
     sessions: Option<Box<dyn SessionLog>>,
     forges: Option<Box<dyn Forges>>,
+    asks: Option<Box<dyn AskBox>>,
     ai_cadence: AiCadence,
     deck: Option<Arc<Deck>>,
     jukebox: Option<Arc<Jukebox>>,
@@ -220,6 +221,7 @@ impl Hub {
             wall: Box::new(SystemTime::now),
             sessions: None,
             forges: None,
+            asks: None,
             ai_cadence: AiCadence::default(),
             deck: None,
             jukebox: None,
@@ -257,6 +259,12 @@ impl Hub {
         self
     }
 
+    /// 클로드 훅이 넘긴 선택지 질문. 없으면 폰에 질문을 보내지 않는다.
+    pub fn with_asks(mut self, asks: Box<dyn AskBox>) -> Self {
+        self.asks = Some(asks);
+        self
+    }
+
     /// AI 를 보는 기기가 있는 동안 기록을 읽는다. `stop` 을 부를 때까지 돌아오지 않는다.
     pub fn run_ai(&self) {
         let Some(log) = &self.sessions else {
@@ -277,11 +285,24 @@ impl Hub {
             }
             drop(state);
             let facts = guarded(|| log.poll());
+            let asks = self
+                .asks
+                .as_ref()
+                .and_then(|asks| guarded(|| asks.pending()).ok());
             state = self.lock();
             if let Ok(facts) = facts
                 && state.ai.watching()
             {
-                state.ai.apply(facts, (self.wall)(), cadence);
+                let gone = state.ai.apply(facts, asks, (self.wall)(), cadence);
+                if let Some(asks) = &self.asks
+                    && !gone.is_empty()
+                {
+                    drop(state);
+                    for id in &gone {
+                        asks.withdraw(id);
+                    }
+                    state = self.lock();
+                }
             }
             state = self
                 .ai_changed
@@ -507,6 +528,38 @@ impl Hub {
         }
     }
 
+    /// 폰이 고른 답을 훅에 넘긴다. 같은 번호는 한 번만, 다시 오면 그때 결과를 그대로 돌려준다.
+    pub fn answer(&self, command: &AnswerAsk) -> CommandResult {
+        let mut done = self.done.lock().unwrap_or_else(|lock| lock.into_inner());
+        if let Some(result) = done.results.get(&command.request_id) {
+            return result.clone();
+        }
+        let outcome = match &self.asks {
+            None => Err("질문에 답할 수 없습니다".to_owned()),
+            Some(asks) => {
+                let picked = self.lock().ai.check_answer(command);
+                match picked {
+                    Err(reason) => Err(reason.to_owned()),
+                    Ok(picked) => match guarded(|| asks.answer(&command.ask_id, &picked)) {
+                        Err(error) => Err(error.0),
+                        Ok(()) => {
+                            self.lock().ai.answered(&command.ask_id, &self.ai_cadence);
+                            self.ai_changed.notify_all();
+                            Ok(())
+                        }
+                    },
+                }
+            }
+        };
+        let result = CommandResult {
+            request_id: command.request_id,
+            ok: outcome.is_ok(),
+            reason: outcome.err().unwrap_or_default(),
+        };
+        remember(&mut done, result.clone());
+        result
+    }
+
     /// 같은 번호는 한 번만 실행하고, 다시 오면 그때 결과를 그대로 돌려준다.
     pub fn kill(&self, command: &KillProcess) -> CommandResult {
         let mut done = self.done.lock().unwrap_or_else(|lock| lock.into_inner());
@@ -525,13 +578,7 @@ impl Hub {
             ok: outcome.is_ok(),
             reason: outcome.err().unwrap_or_default(),
         };
-        if done.order.len() >= REMEMBERED
-            && let Some(old) = done.order.pop_front()
-        {
-            done.results.remove(&old);
-        }
-        done.order.push_back(command.request_id);
-        done.results.insert(command.request_id, result.clone());
+        remember(&mut done, result.clone());
         result
     }
 
@@ -693,6 +740,16 @@ impl Drop for Subscriber<'_> {
 }
 
 /// 수집기가 panic 해도 수집 스레드는 살아 다음 주기에 다시 시도한다.
+fn remember(done: &mut Done, result: CommandResult) {
+    if done.order.len() >= REMEMBERED
+        && let Some(old) = done.order.pop_front()
+    {
+        done.results.remove(&old);
+    }
+    done.order.push_back(result.request_id);
+    done.results.insert(result.request_id, result);
+}
+
 fn guarded<T>(collect: impl FnOnce() -> Result<T, PortError>) -> Result<T, PortError> {
     panic::catch_unwind(AssertUnwindSafe(collect))
         .unwrap_or_else(|_| Err(PortError::new("수집기가 멈춤")))

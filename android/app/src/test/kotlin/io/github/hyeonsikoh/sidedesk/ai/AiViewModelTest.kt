@@ -1,6 +1,11 @@
 package io.github.hyeonsikoh.sidedesk.ai
 
 import io.github.hyeonsikoh.sidedesk.link.AiAlert
+import io.github.hyeonsikoh.sidedesk.link.AiAsk
+import io.github.hyeonsikoh.sidedesk.link.AiOption
+import io.github.hyeonsikoh.sidedesk.link.AiQuestion
+import io.github.hyeonsikoh.sidedesk.link.AnswerAsk
+import io.github.hyeonsikoh.sidedesk.link.CommandResult
 import io.github.hyeonsikoh.sidedesk.link.AiSession
 import io.github.hyeonsikoh.sidedesk.link.AiState
 import io.github.hyeonsikoh.sidedesk.link.AiTool
@@ -37,6 +42,76 @@ class AiViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun ai() = AiViewModel(link, { buzzes += it }) { now }
+
+    private var nextCommand = 40L
+
+    private fun asking() = AiViewModel(link, { buzzes += it }, newCommandId = { nextCommand++ }) { now }
+
+    private val colors = AiQuestion("색?", "색", listOf(AiOption("빨강", ""), AiOption("파랑", "")), multi = false)
+    private val fruits = AiQuestion("과일?", "과일", listOf(AiOption("사과", ""), AiOption("배", ""), AiOption("자두", "")), multi = true)
+
+    private fun asked(askId: String = "q1") =
+        session("wait", AiState.Waiting, 7).copy(ask = AiAsk(askId, listOf(colors, fruits)))
+
+    @Test
+    fun picksAndSendsAnAnswerInOptionOrder() {
+        val ai = asking()
+        link.sessions.value = listOf(session("work", AiState.Working, 9), asked())
+        val view = ai.state.value.ask!!
+        assertEquals("q1", view.ask.id)
+        assertFalse(view.ready)
+        ai.send()
+        assertTrue("다 고르기 전에는 보내지 않는다", link.kills.isEmpty())
+        ai.pick("색?", "빨강")
+        ai.pick("색?", "파랑")
+        ai.pick("과일?", "자두")
+        ai.pick("과일?", "사과")
+        ai.pick("과일?", "배")
+        ai.pick("과일?", "배")
+        ai.pick("과일?", "없는 것")
+        assertEquals(mapOf("색?" to setOf("파랑"), "과일?" to setOf("자두", "사과")), ai.state.value.ask!!.picks)
+        ai.send()
+        ai.send()
+        assertEquals(
+            listOf(AnswerAsk(40, "q1", listOf("색?" to listOf("파랑"), "과일?" to listOf("사과", "자두")))),
+            link.kills,
+        )
+        assertTrue(ai.state.value.ask!!.sending)
+        // 보내는 동안 같은 질문이 다시 와도 고른 것과 보내는 중을 잇는다.
+        link.sessions.value = listOf(asked())
+        assertTrue(ai.state.value.ask!!.sending)
+        link.results.tryEmit(CommandResult(40, true))
+        assertNull("답한 질문은 바로 감춘다", ai.state.value.ask)
+        link.sessions.value = listOf(asked())
+        assertNull("컴퓨터가 거두기 전에 다시 와도 감춘다", ai.state.value.ask)
+        link.sessions.value = listOf(asked("q2"))
+        assertEquals("q2", ai.state.value.ask!!.ask.id)
+    }
+
+    @Test
+    fun aFailedAnswerCanBeSentAgain() {
+        val ai = asking()
+        link.sessions.value = listOf(asked())
+        ai.pick("색?", "빨강")
+        ai.pick("과일?", "배")
+        ai.send()
+        link.results.tryEmit(CommandResult(40, false, "이미 답했거나 사라진 질문입니다"))
+        val view = ai.state.value.ask!!
+        assertFalse(view.sending)
+        assertEquals("이미 답했거나 사라진 질문입니다", view.error)
+        assertEquals(setOf("빨강"), view.picks["색?"])
+        ai.send()
+        assertEquals(2, link.kills.size)
+    }
+
+    @Test
+    fun aQuestionAnsweredOnTheComputerGoesAway() {
+        val ai = asking()
+        link.sessions.value = listOf(asked())
+        ai.pick("색?", "빨강")
+        link.sessions.value = listOf(session("wait", AiState.Working, 8))
+        assertNull(ai.state.value.ask)
+    }
 
     private fun session(id: String, state: AiState, since: Long) = AiSession(id, AiTool.ClaudeCode, id, "p", state, since, true)
 
