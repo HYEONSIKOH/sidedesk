@@ -69,7 +69,7 @@ AI 코딩 작업을 여러 개 돌리면 무엇이 끝났고 무엇이 답을 �
 
 ## 설치
 
-배포 파일은 저장소의 Actions 산출물로 만듭니다. 공개 배포 전에는 직접 빌드하거나 산출물을 받습니다. Actions 산출물은 언제나 zip 으로 내려받으니 풀어서 안의 파일을 씁니다.
+저장소의 [Releases](../../releases) 페이지에서 OS 에 맞는 파일을 받습니다. 받은 파일이 맞는지는 같은 페이지의 `SHA256SUMS.txt` 로 확인합니다. 아이폰은 아직 배포하지 않습니다.
 
 ### macOS
 
@@ -88,7 +88,7 @@ AI 코딩 작업을 여러 개 돌리면 무엇이 끝났고 무엇이 답을 �
 
 ### Windows
 
-1. Actions 산출물 zip 을 풀면 나오는 `SideDesk-<버전>-windows-x64.zip` 을 다시 풀어 원하는 폴더에 둡니다. 윈도우 10, 11(64비트)에서 돕니다.
+1. `SideDesk-<버전>-windows-x64.zip` 을 풀어 원하는 폴더에 둡니다. 윈도우 10, 11(64비트)에서 돕니다.
 2. `sidedesk.exe` 가 설정 창입니다. 창을 닫아도 알림 영역(시스템 트레이) 아이콘으로 계속 돌고, 아이콘 메뉴의 "설정 열기"와 "끝내기"로 다룹니다.
 3. 코드 서명을 하지 않아 처음 열 때 SmartScreen 창이 뜨면 "추가 정보 > 실행"을 누릅니다.
 4. 터미널에서는 `sidedesk-cli.exe` 를 씁니다. `pair` 는 기기 등록, `run` 은 창 없이 연결 유지입니다. zip 을 푼 폴더에서 PowerShell 은 `.\sidedesk-cli pair`, 명령 프롬프트(cmd)는 `sidedesk-cli pair` 로 부릅니다. 다른 폴더에서는 전체 경로로 부릅니다.
@@ -99,9 +99,8 @@ AI 코딩 작업을 여러 개 돌리면 무엇이 끝났고 무엇이 답을 �
 ### Android
 
 1. 안드로이드 10 이상, 64비트 ARM(arm64) 폰에서 돕니다.
-2. 배포하는 곳에서 받은 `SideDesk-<버전>.apk` 를 폰에서 열어 설치합니다. 처음이면 "출처를 알 수 없는 앱 설치"를 허용합니다. 컴퓨터에서 `adb install SideDesk-<버전>.apk` 로 깔아도 됩니다.
-3. Actions 산출물 zip 을 풀면 나오는 `SideDesk-<버전>-unsigned.apk` 는 서명이 없어 그대로는 설치되지 않습니다. 자기 키로 서명하거나(`apksigner sign --ks <키스토어> SideDesk-<버전>-unsigned.apk`), 직접 빌드합니다.
-   - 직접 빌드: `cd android && ./gradlew assembleRelease`. 환경변수(또는 홈의 `~/.gradle/gradle.properties`)에 `SIDEDESK_KEYSTORE`, `SIDEDESK_KEYSTORE_PASSWORD`, `SIDEDESK_KEY_ALIAS`, `SIDEDESK_KEY_PASSWORD` 가 있으면 그 키로 서명하고, 없으면 개발용 디버그 키로 서명한 `-debugkey.apk` 가 나옵니다.
+2. `SideDesk-<버전>.apk` 를 폰에서 열어 설치합니다. 처음이면 "출처를 알 수 없는 앱 설치"를 허용합니다. 컴퓨터에서 `adb install SideDesk-<버전>.apk` 로 깔아도 됩니다.
+3. 직접 빌드하려면: `cd android && ./gradlew assembleRelease`. 환경변수(또는 홈의 `~/.gradle/gradle.properties`)에 `SIDEDESK_KEYSTORE`, `SIDEDESK_KEYSTORE_PASSWORD`, `SIDEDESK_KEY_ALIAS`, `SIDEDESK_KEY_PASSWORD` 가 있으면 그 키로 서명하고, 없으면 개발용 디버그 키로 서명한 `-debugkey.apk` 가 나옵니다.
    - 서명한 키가 다른 APK 로는 덮어 설치할 수 없습니다. 지우고 다시 설치해야 하고, 그러면 짝 맺기를 다시 합니다.
 4. 케이블로 쓰려면 폰의 개발자 옵션에서 USB 디버깅을 켭니다(컴퓨터 프로그램이 adb 로 잇습니다). 블루투스는 따로 할 일이 없고, 처음 열 때 블루투스 권한을 묻습니다.
 5. 날씨에 쓸 대략 위치를 처음에 한 번 묻습니다. 거절하면 날씨 자리만 `--°` 로 비고 나머지는 그대로 씁니다.
