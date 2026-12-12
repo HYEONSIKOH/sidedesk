@@ -379,6 +379,7 @@ fn is_trusted(context: &Context, peer: Option<[u8; KEY_LEN]>) -> Result<bool, Se
 
 /// 이름이나 일련번호 없이 저장된 옛 기록을 채운다. 실패해도 연결은 잇는다.
 /// 일련번호는 USB 로 붙었을 때만 채운다(블루투스 식별자는 일련번호가 아니다).
+/// 블루투스로 등록해 `ble:` 식별자가 적힌 기록은 USB 로 붙으면 진짜 일련번호로 바꾼다.
 /// 폰이 기종 이름을 알려 주면, 저장된 이름이 비었거나 자동으로 붙인 이름(USB 목록의 이름, 일련번호)일 때만 바꾼다.
 fn fill_record(context: &Context, phone: &Phone, key: [u8; KEY_LEN], told: Option<&str>) {
     let Ok(trusted) = context.keys.trusted() else {
@@ -400,6 +401,7 @@ fn fill_record(context: &Context, phone: &Phone, key: [u8; KEY_LEN], told: Optio
     };
     let serial = match (saved.serial.as_str(), usb) {
         ("", true) => id,
+        (serial, true) if serial.starts_with("ble:") => id,
         (serial, _) => serial,
     };
     if name != saved.name || serial != saved.serial {

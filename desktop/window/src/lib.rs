@@ -6,7 +6,7 @@ mod music;
 mod shortcuts;
 mod view;
 
-pub use board::{AppInstall, Board, ClaudeAnswers, Computer};
+pub use board::{AppInstall, Board, ClaudeAnswers, Computer, SelfUpdate};
 pub use music::MusicPanel;
 pub use shortcuts::ShortcutsPanel;
-pub use view::{on_exit, open, with_music, with_shortcuts};
+pub use view::{on_exit, open, quit, with_music, with_shortcuts};

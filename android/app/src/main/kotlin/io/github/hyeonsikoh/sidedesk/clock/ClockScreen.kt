@@ -530,5 +530,7 @@ class PickActions(
     val setFace: (Face) -> Unit,
     val setTheme: (Theme) -> Unit,
     val done: () -> Unit,
+    /** 설정 컴퓨터 칸의 지우기 */
+    val forgetComputer: (String) -> Unit = {},
 )
 

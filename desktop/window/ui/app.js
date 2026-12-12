@@ -31,6 +31,11 @@ const STATUS = {
   pairing: ['idle', '등록 중'],
 };
 
+// 긴 일련번호는 칸 너비에서 ... 으로 자르고, 마우스를 올리면 전체를 보인다.
+function clip(text) {
+  return el('span', { class: 'clip', title: text }, text);
+}
+
 function pill(status, reason) {
   const [tone, label] = STATUS[status] || STATUS.idle;
   return el('span', {}, el('span', { class: `pill ${tone}` }, label), reason ? el('span', { class: 'reason' }, reason) : null);
@@ -68,7 +73,8 @@ function render(next) {
 
   const registered = state.paired.map((phone) => el('tr', {},
     el('td', {}, phone.name || '이름 없음'),
-    el('td', { class: 'mono' }, phone.serial || '-'),
+    el('td', { class: 'mono' }, clip(phone.serial || '-')),
+    el('td', { class: 'nowrap' }, phone.appVersion || '-'),
     el('td', { class: 'nowrap' }, phone.link || '-'),
     el('td', {}, pill(phone.status, phone.reason)),
     el('td', { class: 'end' }, el('div', { class: 'row-actions' },
@@ -97,7 +103,8 @@ function render(next) {
     if (pair) pair.disabled = busy || phone.status === 'blocked';
     return el('tr', {},
       el('td', {}, phone.name),
-      el('td', { class: 'mono' }, phone.link === 'USB' ? phone.id : '-'),
+      el('td', { class: 'mono' }, clip(phone.link === 'USB' ? phone.id : '-')),
+      el('td', { class: 'nowrap' }, '-'),
       el('td', { class: 'nowrap' }, phone.link),
       el('td', {}, pill(phone.status, phone.reason)),
       el('td', { class: 'end' }, el('div', { class: 'row-actions' },
@@ -119,6 +126,7 @@ function render(next) {
 
   $('computer-name').textContent = state.computer.name;
   $('version').textContent = state.computer.version;
+  renderUpdate(state.update);
   $('fingerprint').textContent = state.computer.fingerprint;
 
   $('pairing').hidden = !busy;
@@ -132,6 +140,72 @@ function render(next) {
     $('pairing-yes').disabled = !code || waiting;
     $('pairing-no').disabled = !code || waiting;
   }
+}
+
+let lastChecked = null;
+let lastUpdateStep = null;
+// 확인이 너무 빨리 끝나도 "확인하는 중"을 1초는 보인 뒤 결과를 그린다.
+const CHECK_SHOW_MS = 1000;
+let checkingSince = 0;
+let heldUpdate = null;
+let heldTimer = null;
+function renderUpdate(update) {
+  const step = update && update.step;
+  if (step === 'checking') {
+    if (!checkingSince) checkingSince = Date.now();
+    clearTimeout(heldTimer);
+    heldTimer = null;
+    heldUpdate = null;
+  } else if (checkingSince) {
+    const wait = CHECK_SHOW_MS - (Date.now() - checkingSince);
+    if (wait > 0) {
+      heldUpdate = update;
+      if (!heldTimer) {
+        heldTimer = setTimeout(() => {
+          heldTimer = null;
+          checkingSince = 0;
+          drawUpdate(heldUpdate);
+        }, wait);
+      }
+      return;
+    }
+    checkingSince = 0;
+  }
+  drawUpdate(update);
+}
+
+function drawUpdate(update) {
+  const shown = Boolean(update);
+  $('update-label').hidden = !shown;
+  $('update-row').hidden = !shown;
+  if (!shown) return;
+  const { step, version, reason } = update;
+  const text = {
+    unknown: '아직 확인하지 않았습니다',
+    checking: '확인하는 중',
+    latest: '최신 버전입니다',
+    available: `새 버전 ${version} 을 받을 수 있습니다`,
+    installing: `${version} 을 받아 설치하는 중`,
+    failed: version ? `${version} 설치에 실패했습니다` : '확인하지 못했습니다',
+  }[step] || '';
+  $('update-text').textContent = text;
+  $('update-spin').hidden = step !== 'checking' && step !== 'installing';
+  $('update-beta').disabled = step === 'checking' || step === 'installing';
+  if ((step === 'latest' || step === 'available') && lastUpdateStep === 'checking') {
+    lastChecked = new Date();
+  }
+  lastUpdateStep = step;
+  const when = lastChecked
+    ? `마지막 확인 ${lastChecked.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}, 한 시간마다 자동으로 확인합니다`
+    : '한 시간마다 자동으로 확인합니다';
+  $('update-when').textContent = when;
+  $('update-check').disabled = step === 'checking' || step === 'installing';
+  const canInstall = step === 'available' || (step === 'failed' && Boolean(version));
+  $('update-install').hidden = !canInstall;
+  $('update-install').textContent = step === 'failed' ? '다시 시도' : '업데이트';
+  $('update-reason').hidden = !reason;
+  $('update-reason').textContent = reason || '';
+  $('update-beta').setAttribute('aria-checked', String(Boolean(update.beta)));
 }
 
 function renderClaude(on) {
@@ -165,6 +239,10 @@ function renderWeather(weather) {
 }
 
 document.querySelectorAll('.menu-item').forEach((b) => b.addEventListener('click', () => show(b.dataset.page)));
+$('update-check').addEventListener('click', () => send({ 'update-check': true }));
+$('update-install').addEventListener('click', () => send({ 'update-install': true }));
+$('update-beta').addEventListener('click', (event) =>
+  send({ 'update-beta': event.currentTarget.getAttribute('aria-checked') !== 'true' }));
 document.querySelectorAll('.segment [data-claude]').forEach((b) =>
   b.addEventListener('click', () => send({ 'claude-answers': b.dataset.claude === 'true' })));
 $('weather-choice').addEventListener('change', (event) => send({ weather: event.target.value }));

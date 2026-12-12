@@ -120,6 +120,10 @@ class LinkOwner(
         forgetShortcutsOfOthers(computer)
     }
 
+    /** 지금 연결의 컴퓨터 키(준비가 끝난 연결만) */
+    @Synchronized
+    fun currentComputer(): ByteArray? = current?.computer
+
     /** 다른 컴퓨터가 붙으면 앞 컴퓨터의 단축키 목록을 바로 지운다. 화면이 붙음으로 바뀌기 전이다. */
     private fun forgetShortcutsOfOthers(computer: ByteArray) {
         val music = musicFrom

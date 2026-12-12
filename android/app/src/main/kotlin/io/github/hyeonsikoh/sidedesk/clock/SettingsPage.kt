@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,7 +45,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +59,7 @@ import io.github.hyeonsikoh.sidedesk.rest.Vibration
 import io.github.hyeonsikoh.sidedesk.ui.Palette
 import io.github.hyeonsikoh.sidedesk.ui.Theme
 import io.github.hyeonsikoh.sidedesk.ui.fit
+import kotlinx.coroutines.delay
 
 const val SETTINGS = "settings"
 const val SETTINGS_BACK = "settings-back"
@@ -62,7 +67,7 @@ const val SETTINGS_BACK = "settings-back"
 /** 이보다 넓으면 왼쪽에 분류, 오른쪽에 항목을 둔다. 좁으면 분류를 위에 탭으로 둔다. */
 private val SIDE_BY_SIDE = 460.dp
 
-private enum class Tab(val label: String) { Clock("시계"), Display("화면"), Vibrate("진동"), About("정보") }
+private enum class Tab(val label: String) { Clock("시계"), Display("화면"), Vibrate("진동"), Computers("컴퓨터"), About("정보") }
 
 /**
  * 톱니(또는 시계 길게 누르기)로 여는 설정. 큰 판 전체를 쓴다.
@@ -70,7 +75,7 @@ private enum class Tab(val label: String) { Clock("시계"), Display("화면"), 
  */
 @Composable
 fun SettingsPage(clock: ClockState, actions: PickActions, rest: RestPanel?, modifier: Modifier = Modifier) {
-    val tabs = if (rest != null) Tab.entries else listOf(Tab.Clock, Tab.About)
+    val tabs = if (rest != null) Tab.entries else listOf(Tab.Clock, Tab.Computers, Tab.About)
     var picked by rememberSaveable { mutableStateOf(Tab.Clock) }
     // 화면과 진동 탭이 사라지면(rest 없음) 시계 탭으로 돌아간다.
     val tab = if (picked in tabs) picked else Tab.Clock
@@ -117,6 +122,15 @@ private fun Body(tab: Tab, clock: ClockState, actions: PickActions, rest: RestPa
             Tab.Vibrate -> if (rest != null) {
                 Group("진동 세기", if (rest.canSetStrength) null else "이 폰은 진동 세기를 바꿀 수 없습니다") {
                     Choices(Vibration.entries, rest.state.vibration, Vibration::label, rest.setVibration)
+                }
+            }
+            Tab.Computers -> Group("등록된 컴퓨터", "지운 컴퓨터와 다시 연결하려면 그 컴퓨터에서 다시 등록해야 합니다") {
+                if (clock.computers.isEmpty()) {
+                    InfoRow("등록된 컴퓨터가 없습니다", "")
+                }
+                clock.computers.forEachIndexed { i, computer ->
+                    if (i > 0) Divider()
+                    ComputerLine(computer, actions.forgetComputer)
                 }
             }
             Tab.About -> Group(null) { InfoRow("버전", "SideDesk ${BuildConfig.VERSION_NAME}") }
@@ -180,6 +194,66 @@ private fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
         Text(label, color = Palette.ink, fontSize = fit(15.dp), maxLines = 2, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         Toggle(on)
+    }
+}
+
+/** 연결됨 점 색(애플 시스템 초록) */
+private val ONLINE = Color(0xFF34C759)
+
+/** 등록된 컴퓨터 한 줄. 지우기는 한 번 더 눌러야 지운다(4초 안에). */
+@Composable
+private fun ComputerLine(computer: ComputerRow, forget: (String) -> Unit) {
+    var asking by remember(computer.id) { mutableStateOf(false) }
+    LaunchedEffect(asking) {
+        if (asking) {
+            delay(4_000)
+            asking = false
+        }
+    }
+    // 지금 연결된 컴퓨터는 이름 뒤에 초록 점을 둔다(글로 쓰지 않음).
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .semantics { if (computer.connected) stateDescription = "지금 연결됨" }
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                computer.name ?: "이름 모르는 컴퓨터",
+                color = Palette.ink,
+                fontSize = fit(15.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (computer.connected) {
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(ONLINE))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        // 컴퓨터 설정 창 정보 칸의 "이 컴퓨터의 키"와 같은 모양. 이름이 같은 컴퓨터를 가른다.
+        Text(computer.id.take(16).chunked(4).joinToString(" "), color = Palette.muted, fontSize = fit(12.dp), fontFamily = FontFamily.Monospace, maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            if (asking) "한 번 더 누르면 지움" else "지우기",
+            color = Palette.danger,
+            fontSize = fit(14.dp),
+            fontWeight = if (asking) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button) {
+                    if (asking) {
+                        asking = false
+                        forget(computer.id)
+                    } else {
+                        asking = true
+                    }
+                }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        )
     }
 }
 

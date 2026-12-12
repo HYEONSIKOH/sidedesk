@@ -84,7 +84,17 @@ interface ComputerLink {
     /** 사람이 '다시 연결'을 눌렀다. USB 받기와 블루투스 알림 신호를 새로 열고, 실패 안내를 지운다. */
     fun reconnect() {}
 
+    /** 이 폰에 등록된 컴퓨터 */
+    val computers: StateFlow<List<SavedComputer>> get() = NO_COMPUTERS
+
+    /** 지금 붙어 있는 컴퓨터의 id. 붙어 있지 않으면 null */
+    fun connectedComputer(): String? = null
+
+    /** 등록된 컴퓨터를 지운다. 지금 붙은 컴퓨터면 연결도 끊는다. */
+    fun forgetComputer(id: String) {}
+
     private companion object {
         val NO_PROBLEM: StateFlow<String?> = MutableStateFlow(null)
+        val NO_COMPUTERS: StateFlow<List<SavedComputer>> = MutableStateFlow(emptyList())
     }
 }

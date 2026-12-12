@@ -35,6 +35,8 @@ data class ClockState(
     val weather: Weather? = null,
     /** 끊겼거나 받은 지 오래된 날씨 */
     val weatherDimmed: Boolean = false,
+    /** 설정의 컴퓨터 칸. 이 폰에 등록된 컴퓨터 */
+    val computers: List<ComputerRow> = emptyList(),
 ) {
     /** 날씨 옆 출처. 날씨가 없거나 받은 곳을 모르면 null. 기상청은 표시하지 않는다. */
     val credit: String? get() = when (weather?.source) {
@@ -48,6 +50,9 @@ data class ClockState(
         else -> null
     }
 }
+
+/** 설정 컴퓨터 칸의 한 줄 */
+data class ComputerRow(val id: String, val name: String?, val connected: Boolean)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ClockViewModel(
@@ -86,6 +91,17 @@ class ClockViewModel(
             }
         }
     }
+
+    init {
+        viewModelScope.launch {
+            combine(link.state, link.computers) { _, saved -> saved }.collect { saved ->
+                val now = link.connectedComputer()
+                _state.update { state -> state.copy(computers = saved.map { ComputerRow(it.id, it.name, it.id == now) }) }
+            }
+        }
+    }
+
+    fun forgetComputer(id: String) = link.forgetComputer(id)
 
     /** 화면이 보이는지. 안 보이면 1분 확인을 멈춘다. */
     fun setVisible(value: Boolean) {

@@ -141,6 +141,7 @@ class Connection(
                         }
                         is PhoneEvent.ComputerName -> {
                             owner.lastName = event.name
+                            computer?.let { keys.name(it, event.name) }
                             show(LinkState.Connected(event.name, via))
                         }
                         is PhoneEvent.Performance -> mine?.let { owner.receivedPerf(it, perf(event)) }

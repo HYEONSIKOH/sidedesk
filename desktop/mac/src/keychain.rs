@@ -1,6 +1,7 @@
 //! 맥 키체인(일반 암호 항목). Security 프레임워크를 직접 부른다.
 
 use std::ptr;
+use std::sync::Mutex;
 
 use core_foundation::base::{CFType, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
@@ -36,6 +37,8 @@ fn name(raw: CFStringRef) -> CFString {
 
 pub struct MacKeychain {
     account: String,
+    /// 한 번 읽은 값. 키체인이 묻는 창을 앱이 켜져 있는 동안 한 번만 띄우려고 둔다.
+    cache: Mutex<Option<Option<Secret>>>,
 }
 
 impl Default for MacKeychain {
@@ -49,6 +52,7 @@ impl MacKeychain {
     pub fn account(account: &str) -> Self {
         Self {
             account: account.to_owned(),
+            cache: Mutex::new(None),
         }
     }
 
@@ -77,8 +81,12 @@ fn broken(what: &str) -> PortError {
     PortError::new(format!("키체인에서 {what} 못했습니다"))
 }
 
-impl Secrets for MacKeychain {
-    fn kma_key(&self) -> Result<Option<Secret>, PortError> {
+impl MacKeychain {
+    fn remember(&self, value: Option<Secret>) {
+        *self.cache.lock().unwrap_or_else(|e| e.into_inner()) = Some(value);
+    }
+
+    fn read_kma_key(&self) -> Result<Option<Secret>, PortError> {
         // SAFETY: 상수 이름
         let returns = unsafe { name(kSecReturnData) };
         let query = self.query(&[(returns, CFBoolean::true_value().as_CFType())]);
@@ -99,16 +107,23 @@ impl Secrets for MacKeychain {
             _ => Err(broken("읽지")),
         }
     }
+}
+
+impl Secrets for MacKeychain {
+    fn kma_key(&self) -> Result<Option<Secret>, PortError> {
+        // 잠근 채 읽는다. 날씨와 설정 창이 켤 때 함께 물어도 키체인 창은 한 번만 뜬다.
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(value) = cache.clone() {
+            return Ok(value);
+        }
+        let value = self.read_kma_key()?;
+        *cache = Some(value.clone());
+        Ok(value)
+    }
 
     fn has_kma_key(&self) -> Result<bool, PortError> {
-        let query = self.query(&[]);
-        // SAFETY: 값을 돌려받지 않는 물음
-        let status = unsafe { SecItemCopyMatching(query.as_concrete_TypeRef(), ptr::null_mut()) };
-        match status {
-            SUCCESS => Ok(true),
-            NOT_FOUND => Ok(false),
-            _ => Err(broken("읽지")),
-        }
+        // 따로 물으면 키체인 창이 한 번 더 뜰 수 있어서, 읽어 둔 값으로 답한다.
+        Ok(self.kma_key()?.is_some())
     }
 
     fn set_kma_key(&self, key: &Secret) -> Result<(), PortError> {
@@ -124,6 +139,7 @@ impl Secrets for MacKeychain {
             )
         };
         if status == SUCCESS {
+            self.remember(Some(key.clone()));
             return Ok(());
         }
         if status != NOT_FOUND {
@@ -132,16 +148,21 @@ impl Secrets for MacKeychain {
         let add = self.query(&[(value, data)]);
         // SAFETY: 결과는 받지 않는다.
         let status = unsafe { SecItemAdd(add.as_concrete_TypeRef(), ptr::null_mut()) };
-        (status == SUCCESS)
-            .then_some(())
-            .ok_or_else(|| broken("저장하지"))
+        if status != SUCCESS {
+            return Err(broken("저장하지"));
+        }
+        self.remember(Some(key.clone()));
+        Ok(())
     }
 
     fn clear_kma_key(&self) -> Result<(), PortError> {
         // SAFETY: query 는 살아 있다.
         let status = unsafe { SecItemDelete(self.query(&[]).as_concrete_TypeRef()) };
         match status {
-            SUCCESS | NOT_FOUND => Ok(()),
+            SUCCESS | NOT_FOUND => {
+                self.remember(None);
+                Ok(())
+            }
             _ => Err(broken("지우지")),
         }
     }

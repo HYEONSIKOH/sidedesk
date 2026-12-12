@@ -1014,6 +1014,42 @@ fn bluetooth_fills_a_missing_name_but_keeps_the_serial() {
 }
 
 #[test]
+fn usb_replaces_a_bluetooth_id_with_the_real_serial() {
+    let phone_key = Identity::generate();
+    let public = phone_key.public;
+    let world = World::new(Vec::new(), None);
+    world
+        .computer
+        .trust(public, "SM-A716S", "ble:5DB2")
+        .unwrap();
+    let (mine, theirs) = pipes();
+    let handle = phone(
+        phone_key,
+        vec![world.computer.identity.public],
+        PhoneSays::Stay,
+        theirs,
+    );
+    let mut mine = mine;
+    let stop = AtomicBool::new(false);
+    let result = thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_millis(300));
+            stop.store(true, Ordering::Relaxed);
+        });
+        serve(&p(), &mut mine, &world.context(), false, &stop)
+    });
+    drop(mine);
+    handle.join().unwrap();
+    assert!(result.is_ok(), "{result:?}");
+    let saved = world.computer.trusted().unwrap();
+    assert_eq!(
+        saved[0].serial, "p",
+        "블루투스 식별자를 USB 일련번호로 바꿈"
+    );
+    assert_eq!(saved[0].name, "SM-A716S", "사람이 본 이름은 그대로");
+}
+
+#[test]
 fn usb_wins_the_slot_over_bluetooth() {
     let active = Active::default();
     let key = [1; KEY_LEN];
