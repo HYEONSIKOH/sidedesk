@@ -109,21 +109,24 @@
       <dt>버전</dt><dd id="version"></dd>
       <dt id="update-label" hidden>업데이트</dt>
       <dd id="update-row" hidden>
-        <div class="inline wrap">
-          <span id="update-text"></span>
-          <button class="button outline" id="update-check">업데이트 확인</button>
-          <button class="button primary" id="update-install" hidden>업데이트</button>
-        </div>
-        <p class="hint bad" id="update-reason" hidden></p>
-        <div class="inline wrap row-gap">
-          <span>베타 버전 포함</span>
-          <div class="segment" role="radiogroup" aria-label="베타 버전 포함">
-            <button role="radio" data-beta="false">끔</button>
-            <button role="radio" data-beta="true">켬</button>
+        <div class="setting-line">
+          <div>
+            <span class="spinner" id="update-spin" hidden></span><strong id="update-text"></strong>
+            <p class="hint" id="update-when"></p>
+          </div>
+          <div class="inline">
+            <button class="button primary" id="update-install" hidden>업데이트</button>
+            <button class="button outline" id="update-check">업데이트 확인</button>
           </div>
         </div>
-        <p class="hint">한 시간마다 깃허브 릴리즈에서 새 버전을 확인합니다(베타를 켜면 아직 시험 중인 판도 찾습니다).</p>
-        <p class="hint">업데이트를 누르면 받아서 확인한 뒤 SideDesk 를 다시 엽니다.</p>
+        <p class="hint bad" id="update-reason" hidden></p>
+        <div class="setting-line split">
+          <div>
+            <span>베타 버전 포함</span>
+            <p class="hint">아직 시험 중인 판도 새 버전으로 받습니다.</p>
+          </div>
+          <button class="switch" role="switch" aria-checked="false" aria-label="베타 버전 포함" id="update-beta"></button>
+        </div>
       </dd>
       <dt>이 컴퓨터의 키</dt><dd id="fingerprint" class="mono"></dd>
     </dl>

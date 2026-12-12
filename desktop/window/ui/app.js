@@ -121,7 +121,39 @@ function render(next) {
   }
 }
 
+let lastChecked = null;
+let lastUpdateStep = null;
+// 확인이 너무 빨리 끝나도 "확인하는 중"을 1초는 보인 뒤 결과를 그린다.
+const CHECK_SHOW_MS = 1000;
+let checkingSince = 0;
+let heldUpdate = null;
+let heldTimer = null;
 function renderUpdate(update) {
+  const step = update && update.step;
+  if (step === 'checking') {
+    if (!checkingSince) checkingSince = Date.now();
+    clearTimeout(heldTimer);
+    heldTimer = null;
+    heldUpdate = null;
+  } else if (checkingSince) {
+    const wait = CHECK_SHOW_MS - (Date.now() - checkingSince);
+    if (wait > 0) {
+      heldUpdate = update;
+      if (!heldTimer) {
+        heldTimer = setTimeout(() => {
+          heldTimer = null;
+          checkingSince = 0;
+          drawUpdate(heldUpdate);
+        }, wait);
+      }
+      return;
+    }
+    checkingSince = 0;
+  }
+  drawUpdate(update);
+}
+
+function drawUpdate(update) {
   const shown = Boolean(update);
   $('update-label').hidden = !shown;
   $('update-row').hidden = !shown;
@@ -131,22 +163,28 @@ function renderUpdate(update) {
     unknown: '아직 확인하지 않았습니다',
     checking: '확인하는 중',
     latest: '최신 버전입니다',
-    available: `새 버전 ${version} 이 있습니다`,
-    installing: `${version} 을 받아 바꾸는 중`,
-    failed: version ? `${version} 으로 바꾸지 못했습니다` : '확인하지 못했습니다',
+    available: `새 버전 ${version} 을 받을 수 있습니다`,
+    installing: `${version} 을 받아 설치하는 중`,
+    failed: version ? `${version} 설치에 실패했습니다` : '확인하지 못했습니다',
   }[step] || '';
   $('update-text').textContent = text;
+  $('update-spin').hidden = step !== 'checking' && step !== 'installing';
+  $('update-beta').disabled = step === 'checking' || step === 'installing';
+  if ((step === 'latest' || step === 'available') && lastUpdateStep === 'checking') {
+    lastChecked = new Date();
+  }
+  lastUpdateStep = step;
+  const when = lastChecked
+    ? `마지막 확인 ${lastChecked.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}, 한 시간마다 자동으로 확인합니다`
+    : '한 시간마다 자동으로 확인합니다';
+  $('update-when').textContent = when;
   $('update-check').disabled = step === 'checking' || step === 'installing';
   const canInstall = step === 'available' || (step === 'failed' && Boolean(version));
   $('update-install').hidden = !canInstall;
   $('update-install').textContent = step === 'failed' ? '다시 시도' : '업데이트';
   $('update-reason').hidden = !reason;
   $('update-reason').textContent = reason || '';
-  document.querySelectorAll('.segment [data-beta]').forEach((b) => {
-    const picked = b.dataset.beta === String(Boolean(update.beta));
-    b.classList.toggle('on', picked);
-    b.setAttribute('aria-checked', String(picked));
-  });
+  $('update-beta').setAttribute('aria-checked', String(Boolean(update.beta)));
 }
 
 function renderClaude(on) {
@@ -182,8 +220,8 @@ function renderWeather(weather) {
 document.querySelectorAll('.menu-item').forEach((b) => b.addEventListener('click', () => show(b.dataset.page)));
 $('update-check').addEventListener('click', () => send({ 'update-check': true }));
 $('update-install').addEventListener('click', () => send({ 'update-install': true }));
-document.querySelectorAll('.segment [data-beta]').forEach((b) =>
-  b.addEventListener('click', () => send({ 'update-beta': b.dataset.beta === 'true' })));
+$('update-beta').addEventListener('click', (event) =>
+  send({ 'update-beta': event.currentTarget.getAttribute('aria-checked') !== 'true' }));
 document.querySelectorAll('.segment [data-claude]').forEach((b) =>
   b.addEventListener('click', () => send({ 'claude-answers': b.dataset.claude === 'true' })));
 $('weather-choice').addEventListener('change', (event) => send({ weather: event.target.value }));

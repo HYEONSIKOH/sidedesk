@@ -38,9 +38,9 @@ impl GithubUpdate {
 impl SelfUpdate for GithubUpdate {
     fn check(&self) -> Result<Option<String>, String> {
         let list = fetch_text(RELEASE_LIST, 4 * 1024 * 1024)?;
-        let version = newest_release(&list, SUFFIX, self.beta())?
-            .ok_or("깃허브에 이 컴퓨터용 릴리즈가 아직 없습니다")?;
-        Ok(is_newer(&version, env!("CARGO_PKG_VERSION")).then_some(version))
+        // 받을 릴리즈가 없으면 지금 것이 최신이다.
+        let newest = newest_release(&list, SUFFIX, self.beta())?;
+        Ok(newest.filter(|version| is_newer(version, env!("CARGO_PKG_VERSION"))))
     }
 
     fn beta(&self) -> bool {
