@@ -118,6 +118,8 @@ td { padding: 14px 8px; border-bottom: 1px solid var(--line); font-size: 13px; v
 .hint.bad { color: var(--red-ink); }
 .inline { display: flex; align-items: center; gap: 8px; }
 .inline.wrap { flex-wrap: wrap; }
+.inline.row-gap { margin-top: 12px; }
+.inline .segment { margin-top: 0; }
 [hidden] { display: none !important; }
 .field[readonly] { color: var(--muted); }
 .select, .field { height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: 13px; }
