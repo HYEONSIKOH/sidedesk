@@ -2,6 +2,8 @@ mod asks;
 mod prefs;
 mod shortcuts_file;
 mod store;
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+mod update;
 
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -495,6 +497,8 @@ fn window() -> Result<(), String> {
     let lock = store::lock(&folder).map_err(|e| e.0)?;
     let mode_file = folder.join("mode.txt");
     let data_folder = folder.join("WebView2");
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let update_folder = folder.join("update");
     let (hub, prefs, help) = hub(&folder);
     let prefs: &'static WeatherPrefs = Box::leak(Box::new(prefs));
     let keys: &'static FileKeys = Box::leak(Box::new(FileKeys::new(folder)));
@@ -514,7 +518,14 @@ fn window() -> Result<(), String> {
         claude.refresh();
         board = board.with_claude(Box::leak(Box::new(claude)));
     }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        board = board.with_update(Box::leak(Box::new(update::GithubUpdate::new(
+            update_folder,
+        ))));
+    }
     let board: &'static Board = Box::leak(Box::new(board));
+    thread::spawn(move || board.run_update_checks());
     let context: &'static Context = Box::leak(Box::new(Context {
         name: &Name,
         keys,
