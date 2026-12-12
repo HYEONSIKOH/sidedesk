@@ -170,6 +170,17 @@ pub enum Note {
     Stranger {
         key: [u8; KEY_LEN],
     },
+    /// 붙은 폰이 알린 폰 앱 버전. 옛 앱이면 None
+    PhoneApp {
+        version: Option<String>,
+    },
+    /// 폰 앱을 보내는 중. 폰이 받은 만큼
+    AppProgress {
+        sent: u64,
+        total: u64,
+    },
+    /// 폰 앱 보내기가 끝났다. Ok 면 폰에 설치 창이 떴다.
+    AppDone(Result<(), String>),
 }
 
 pub trait Report: Send + Sync {

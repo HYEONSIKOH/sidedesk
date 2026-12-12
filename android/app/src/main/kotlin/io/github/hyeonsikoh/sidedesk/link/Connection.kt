@@ -70,6 +70,7 @@ class Connection(
         val allowPairing = via == Via.Usb || owner.canTakeBluetoothPairing()
         PhoneSession(identity.privateKey, identity.publicKey, keys.computers(), allowPairing).use { session ->
             session.setName(android.os.Build.MODEL.orEmpty())
+            session.setAppVersion(io.github.hyeonsikoh.sidedesk.BuildConfig.VERSION_NAME)
             var heard = System.nanoTime()
             var ready = false
             var computer = ByteArray(0)
@@ -156,6 +157,18 @@ class Connection(
                         is PhoneEvent.Forge -> mine?.let { owner.receivedForge(it, Forge(forge(event.github), forge(event.gitlab))) }
                         is PhoneEvent.CommandResult ->
                             owner.receivedResult(CommandResult(event.requestId.toLong(), event.ok, event.reason))
+                        is PhoneEvent.AppOffer -> {
+                            val ack = owner.apps?.offer(event.version, event.size.toLong(), event.sha256)
+                                ?: AppAckInfo(0, AppReceiver.REFUSED, "이 폰은 앱을 받지 않습니다")
+                            session.appAck(ack.received.toULong(), ack.step.toUByte(), ack.reason)
+                            flush()
+                        }
+                        is PhoneEvent.AppChunk -> {
+                            val ack = owner.apps?.chunk(event.offset.toLong(), event.data)
+                                ?: AppAckInfo(0, AppReceiver.REFUSED, "이 폰은 앱을 받지 않습니다")
+                            session.appAck(ack.received.toULong(), ack.step.toUByte(), ack.reason)
+                            flush()
+                        }
                     }
                 }
                 return true
