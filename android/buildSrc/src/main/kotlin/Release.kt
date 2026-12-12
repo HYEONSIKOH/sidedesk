@@ -68,6 +68,7 @@ object Release {
         "android.permission.ACCESS_COARSE_LOCATION" to null,
         "android.permission.ACCESS_FINE_LOCATION" to null,
         "android.permission.VIBRATE" to null,
+        "android.permission.REQUEST_INSTALL_PACKAGES" to null,
         "$applicationId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" to null,
     )
 

@@ -2,7 +2,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
-use sidedesk_core::{Body, Event, Hello, KEY_LEN, Role, Session, SessionError};
+use sidedesk_core::{AppStep, Body, Event, Hello, KEY_LEN, Role, Session, SessionError};
+
+use crate::app_send::Sending;
 
 use crate::hub::{Hub, Subscriber};
 use crate::port::{
@@ -128,6 +130,8 @@ fn run(
     let mut session = Session::new(Role::Computer, &identity, trusted.clone(), pairing);
     // 등록 안 된 폰이면 키를 받는 즉시 한 번 알린다(폰이 먼저 끊어도 같은 폰의 블루투스 줄과 합칠 수 있게).
     let mut told_stranger = false;
+    // 이 연결로 보내는 중인 폰 앱
+    let mut sending: Option<Sending> = None;
     let id = phone.id.as_str();
     let mut peer = None;
     let mut _hold = None;
@@ -153,6 +157,24 @@ fn run(
                 if big {
                     conn.send(&session.take_output())?;
                 }
+            }
+        }
+        // '앱 업데이트'를 누른 폰이면, 붙어 있는 동안 보내기를 시작한다.
+        if subscriber.is_some() && sending.is_none() && context.hub.app_requests().take(id) {
+            match context.hub.phone_app().map(|app| app.file()) {
+                Some(Ok(file)) => {
+                    let started = Sending::new(file);
+                    session.send(started.offer())?;
+                    let total = started.total();
+                    context
+                        .report
+                        .note(id, Note::AppProgress { sent: 0, total });
+                    sending = Some(started);
+                }
+                Some(Err(error)) => context.report.note(id, Note::AppDone(Err(error.0))),
+                None => context
+                    .report
+                    .note(id, Note::AppDone(Err("보낼 폰 앱이 없습니다".to_owned()))),
             }
         }
         let output = session.take_output();
@@ -193,6 +215,34 @@ fn run(
                             session.ping()?;
                             next_ping = Instant::now() + context.timing.ping;
                             confirming.set(true);
+                        }
+                    }
+                    let version = session.peer_app_version().map(str::to_owned);
+                    context.report.note(id, Note::PhoneApp { version });
+                }
+                Event::Message(Body::AppAck(ack)) => {
+                    let Some(now) = &sending else { continue };
+                    match AppStep::try_from(ack.step).unwrap_or(AppStep::Refused) {
+                        AppStep::Receiving => {
+                            let total = now.total();
+                            let sent = ack.received.min(total);
+                            context.report.note(id, Note::AppProgress { sent, total });
+                            if let Some(chunk) = now.chunk(ack.received) {
+                                session.send(chunk)?;
+                            }
+                        }
+                        AppStep::Installing => {
+                            context.report.note(id, Note::AppDone(Ok(())));
+                            sending = None;
+                        }
+                        AppStep::Refused => {
+                            let reason = if ack.reason.is_empty() {
+                                "폰이 받지 않았습니다".to_owned()
+                            } else {
+                                ack.reason
+                            };
+                            context.report.note(id, Note::AppDone(Err(reason)));
+                            sending = None;
                         }
                     }
                 }

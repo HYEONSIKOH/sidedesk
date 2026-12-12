@@ -4,7 +4,7 @@
 pub struct Envelope {
     #[prost(
         oneof = "envelope::Body",
-        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25"
+        tags = "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28"
     )]
     pub body: Option<envelope::Body>,
 }
@@ -79,6 +79,12 @@ pub mod envelope {
         /// 폰 → 컴퓨터. 결과는 CommandResult
         #[prost(message, tag = "25")]
         AnswerAsk(super::AnswerAsk),
+        #[prost(message, tag = "26")]
+        AppOffer(super::AppOffer),
+        #[prost(message, tag = "27")]
+        AppChunk(super::AppChunk),
+        #[prost(message, tag = "28")]
+        AppAck(super::AppAck),
     }
 }
 
@@ -91,6 +97,51 @@ pub struct Intro {
     /// 폰 기종 이름(예: iPad Air 4). 컴퓨터는 빈 문자열을 보낸다.
     #[prost(string, tag = "3")]
     pub name: String,
+    /// 폰 앱 버전(예: 0.1.0). 컴퓨터와 옛 앱은 빈 문자열.
+    #[prost(string, tag = "4")]
+    pub app_version: String,
+}
+
+/// 컴퓨터가 폰에 새 폰 앱을 보내겠다고 알린다. 이어서 AppChunk 로 나눠 보낸다.
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AppOffer {
+    #[prost(string, tag = "1")]
+    pub version: String,
+    #[prost(uint64, tag = "2")]
+    pub size: u64,
+    /// 파일 전체의 SHA-256(32바이트)
+    #[prost(bytes = "vec", tag = "3")]
+    pub sha256: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AppChunk {
+    #[prost(uint64, tag = "1")]
+    pub offset: u64,
+    #[prost(bytes = "vec", tag = "2")]
+    pub data: Vec<u8>,
+}
+
+/// 폰이 받은 만큼과 상태를 알린다. 컴퓨터는 received 부터 이어 보낸다.
+#[derive(Clone, PartialEq, prost::Message)]
+pub struct AppAck {
+    #[prost(uint64, tag = "1")]
+    pub received: u64,
+    #[prost(enumeration = "AppStep", tag = "2")]
+    pub step: i32,
+    #[prost(string, tag = "3")]
+    pub reason: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, prost::Enumeration)]
+#[repr(i32)]
+pub enum AppStep {
+    /// 더 받는다(received 부터 보내라)
+    Receiving = 0,
+    /// 다 받고 맞춰 봤다. 설치 창을 띄웠다
+    Installing = 1,
+    /// 받지 않는다(reason)
+    Refused = 2,
 }
 
 #[derive(Clone, PartialEq, prost::Message)]

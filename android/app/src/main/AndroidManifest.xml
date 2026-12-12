@@ -10,6 +10,8 @@
     <!-- GPS 로 읽으려면 필요하다. 보내기 전에 소수 첫째 자리로 반올림한다. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 컴퓨터가 보낸 새 폰 앱을 설치 창으로 넘길 때 필요하다. 설치는 사람이 누른다. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".SideDeskApp"
@@ -26,5 +28,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 받은 새 폰 앱을 설치 창에 넘길 때만 쓴다(캐시의 update 폴더만 연다). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.update"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

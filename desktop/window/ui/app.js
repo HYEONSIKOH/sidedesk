@@ -73,9 +73,23 @@ function render(next) {
     el('td', {}, pill(phone.status, phone.reason)),
     el('td', { class: 'end' }, el('div', { class: 'row-actions' },
       installButton(phone.android, phone.installing, phone.app),
+      appUpdate(phone),
       el('button', { class: 'button danger', on: () => forget(phone) },
         confirming === phone.key ? '한 번 더 누르면 해제' : '등록 해제'))),
   ));
+  // 폰 앱 보내기: 보내는 중이면 진행률, 끝났으면 결과, PC 가 더 새 폰 앱을 가졌으면 단추
+  function appUpdate(phone) {
+    const progress = phone.appSend;
+    if (progress && progress.step === 'sending') return el('span', { class: 'sub' }, `폰 앱 보내는 중 ${progress.percent}%`);
+    // 아직 새 판이 아니면(설치 전) 결과 안내와 함께 다시 보낼 단추를 둔다. 설치되면 둘 다 사라진다.
+    if (!phone.appUpdate || !phone.phoneId) return null;
+    const note = !progress ? null
+      : progress.step === 'done' ? el('span', { class: 'sub' }, '폰에서 설치를 누르세요')
+        : el('span', { class: 'sub' }, `보내지 못함: ${progress.reason}`);
+    const button = el('button', { class: 'button', on: () => send({ 'send-app': phone.phoneId }) }, note ? '다시 보내기' : '앱 업데이트');
+    button.title = `폰 앱 ${phone.appVersion || ''} 을 새 판으로 바꿉니다`;
+    return note ? el('span', {}, note, button) : button;
+  }
   const fresh = state.attached.filter((phone) => !phone.paired).map((phone) => {
     const install = phone.android ? installButton(phone.id, phone.installing, phone.app) : null;
     // 앱이 없으면 등록할 수 없으니 설치만 보인다.

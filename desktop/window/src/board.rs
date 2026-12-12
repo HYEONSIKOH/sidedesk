@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use sidedesk_core::{KEY_LEN, beacon};
 use sidedesk_domain::{
-    Choice, KeyCheck, Keys, Link, Note, PairRequests, Phone, Prompt, Report, Secret, Source,
-    WeatherSetup,
+    Choice, KeyCheck, Keys, Link, Note, PairRequests, Phone, PhoneApp, Prompt, Report, Secret,
+    Source, WeatherSetup, is_newer,
 };
 
 use crate::json;
@@ -44,6 +44,17 @@ struct Notice {
     good: bool,
 }
 
+/// 폰 앱 보내기 상태
+enum AppSend {
+    Sending {
+        sent: u64,
+        total: u64,
+    },
+    /// 폰에 설치 창이 떴다
+    Done,
+    Failed(String),
+}
+
 #[derive(Default)]
 struct State {
     attached: Vec<Phone>,
@@ -55,6 +66,10 @@ struct State {
     seen: HashMap<[u8; KEY_LEN], String>,
     /// 등록 안 된 USB 기기가 알린 키. 같은 폰의 블루투스 줄을 숨기는 데 쓴다.
     strangers: HashMap<String, [u8; KEY_LEN]>,
+    /// 폰마다 알린 폰 앱 버전(옛 앱이면 None)
+    app_versions: HashMap<String, Option<String>>,
+    /// 폰마다 폰 앱 보내기 상태
+    app_sends: HashMap<String, AppSend>,
     /// 블루투스 목록에서 빠진 기기와 처음 빠진 때. 신호를 잠깐 놓쳐 줄이 깜빡이지 않게 잠시 더 보인다.
     ble_missing: HashMap<String, Instant>,
     /// 기기마다 그 기기를 낸 출처
@@ -103,6 +118,8 @@ pub struct Board {
     weather: Option<&'static dyn WeatherSetup>,
     install: Option<&'static dyn AppInstall>,
     claude: Option<&'static dyn ClaudeAnswers>,
+    /// 폰에 보낼 폰 앱과 '앱 업데이트' 요청
+    phone_app: Option<(&'static dyn PhoneApp, &'static PairRequests)>,
     /// 키 저장과 지우기를 한 줄로 세운다. 키체인이 사람에게 물어도 화면 상태 잠금은 잡지 않는다.
     key_io: Mutex<()>,
 }
@@ -123,6 +140,7 @@ impl Board {
             weather: None,
             install: None,
             claude: None,
+            phone_app: None,
             key_io: Mutex::new(()),
         }
     }
@@ -143,6 +161,58 @@ impl Board {
     pub fn with_claude(mut self, claude: &'static dyn ClaudeAnswers) -> Self {
         self.claude = Some(claude);
         self
+    }
+
+    /// 폰 앱 보내기. 없으면 '앱 업데이트'를 보이지 않는다.
+    pub fn with_phone_app(
+        mut self,
+        app: &'static dyn PhoneApp,
+        requests: &'static PairRequests,
+    ) -> Self {
+        self.phone_app = Some((app, requests));
+        self
+    }
+
+    /// 이 폰에 지금 PC 가 가진 폰 앱이 더 새것인가(폰이 버전을 알린 붙은 폰만)
+    fn app_behind(&self, state: &State, id: &str) -> bool {
+        let Some((app, _)) = self.phone_app else {
+            return false;
+        };
+        let Some(Some(current)) = state.app_versions.get(id) else {
+            return false;
+        };
+        app.version()
+            .is_some_and(|offered| is_newer(&offered, current))
+    }
+
+    /// 연결이 끊기면 보내던 것은 실패로 바꾸고 남은 요청도 지운다(다시 이어졌을 때 저절로 보내지 않게).
+    fn stop_app_send(&self, state: &mut State, phone: &str) {
+        if let Some((_, requests)) = self.phone_app {
+            requests.take(phone);
+        }
+        if matches!(state.app_sends.get(phone), Some(AppSend::Sending { .. })) {
+            state
+                .app_sends
+                .insert(phone.to_owned(), AppSend::Failed("연결이 끊김".to_owned()));
+        }
+    }
+
+    fn app_send_json(state: &State, id: Option<&str>) -> String {
+        match id.and_then(|id| state.app_sends.get(id)) {
+            None => "null".to_owned(),
+            Some(AppSend::Sending { sent, total }) => {
+                let percent = if *total == 0 { 0 } else { sent * 100 / total };
+                json::object(&[
+                    ("step", json::text("sending")),
+                    ("percent", percent.to_string()),
+                ])
+            }
+            Some(AppSend::Done) => json::object(&[("step", json::text("done"))]),
+            Some(AppSend::Failed(reason)) => json::object(&[
+                ("step", json::text("failed")),
+                ("reason", json::text(reason)),
+            ]),
+        }
     }
 
     /// 앱 설치는 오래 걸리므로 따로 스레드에서. adb 로 들어온 기기만, 한 기기에 하나씩.
@@ -226,6 +296,17 @@ impl Board {
                 }
             }
             "install" => self.start_install(value),
+            "send-app" => {
+                if let Some((_, requests)) = self.phone_app {
+                    let mut state = self.lock();
+                    if self.app_behind(&state, &value) {
+                        requests.ask(&value);
+                        state
+                            .app_sends
+                            .insert(value, AppSend::Sending { sent: 0, total: 0 });
+                    }
+                }
+            }
             "weather" => self.choose_weather(&value),
             "kma-key" => self.put_key(value),
             "kma-key-clear" => self.clear_key(),
@@ -508,6 +589,23 @@ impl Board {
                 ("serial", json::optional(serial)),
                 ("status", json::text(status)),
                 ("reason", json::optional(reason)),
+                (
+                    "appVersion",
+                    json::optional(
+                        id.and_then(|id| state.app_versions.get(id))
+                            .and_then(|v| v.as_deref()),
+                    ),
+                ),
+                (
+                    "appUpdate",
+                    (status == "connected" && id.is_some_and(|id| self.app_behind(&state, id)))
+                        .to_string(),
+                ),
+                (
+                    "appSend",
+                    Self::app_send_json(&state, id.map(String::as_str)),
+                ),
+                ("phoneId", json::optional(id.map(String::as_str))),
             ])
         });
         // 등록된 블루투스 기기는 위 등록 줄에 보이고, 여기에는 등록 안 된 블루투스 기기만 더한다.
@@ -739,6 +837,7 @@ impl Report for Board {
                 }
                 Note::Lost(reason) => {
                     Self::fail_pairing(&mut state, phone, &reason);
+                    self.stop_app_send(&mut state, phone);
                     state.status.insert(phone.to_owned(), Status::Lost(reason));
                     // 앱을 지웠거나 껐을 수 있으니 다시 본다.
                     if Self::is_android(&state, phone) {
@@ -748,8 +847,25 @@ impl Report for Board {
                 Note::Stranger { key } => {
                     state.strangers.insert(phone.to_owned(), key);
                 }
+                Note::PhoneApp { version } => {
+                    state.app_versions.insert(phone.to_owned(), version);
+                }
+                Note::AppProgress { sent, total } => {
+                    state
+                        .app_sends
+                        .insert(phone.to_owned(), AppSend::Sending { sent, total });
+                }
+                Note::AppDone(Ok(())) => {
+                    state.app_sends.insert(phone.to_owned(), AppSend::Done);
+                }
+                Note::AppDone(Err(reason)) => {
+                    state
+                        .app_sends
+                        .insert(phone.to_owned(), AppSend::Failed(reason));
+                }
                 Note::Refused(reason) => {
                     Self::fail_pairing(&mut state, phone, &reason);
+                    self.stop_app_send(&mut state, phone);
                     state
                         .status
                         .insert(phone.to_owned(), Status::Refused(reason));
@@ -1103,6 +1219,95 @@ mod tests {
         let snapshot = board.snapshot();
         assert!(snapshot.contains("앱이 열리지 않음"));
         assert!(!requests.is_asked("a"));
+    }
+
+    struct NewerApp;
+
+    impl PhoneApp for NewerApp {
+        fn version(&self) -> Option<String> {
+            Some("0.2.0".into())
+        }
+
+        fn file(
+            &self,
+        ) -> Result<std::sync::Arc<sidedesk_domain::AppFile>, sidedesk_domain::PortError> {
+            Err(sidedesk_domain::PortError::new("시험에서는 쓰지 않음"))
+        }
+    }
+
+    #[test]
+    fn offers_a_phone_app_update_and_shows_progress() {
+        let keys: &'static MemoryKeys = Box::leak(Box::default());
+        let requests: &'static PairRequests = Box::leak(Box::default());
+        let sends: &'static PairRequests = Box::leak(Box::default());
+        let computer = Computer {
+            name: "맥".into(),
+            version: "0.1.0".into(),
+            key: [7; KEY_LEN],
+        };
+        let board: &'static Board = Box::leak(Box::new(
+            Board::new(computer, keys, requests).with_phone_app(&NewerApp, sends),
+        ));
+        keys.trust([1; KEY_LEN], "SM A716S", "a").unwrap();
+        board.phones(USB, &[phone("a")]);
+        board.note("a", Note::Connected { key: [1; KEY_LEN] });
+        board.note("a", Note::PhoneApp { version: None });
+        assert!(
+            board.snapshot().contains(r#""appUpdate":false"#),
+            "버전을 모르는 옛 앱에는 보내지 않음"
+        );
+        board.note(
+            "a",
+            Note::PhoneApp {
+                version: Some("0.1.0".into()),
+            },
+        );
+        assert!(
+            board
+                .snapshot()
+                .contains(r#""appVersion":"0.1.0","appUpdate":true"#)
+        );
+        board.command(r#"{"send-app":"a"}"#);
+        assert!(sends.is_asked("a"));
+        board.note(
+            "a",
+            Note::AppProgress {
+                sent: 50,
+                total: 200,
+            },
+        );
+        assert!(
+            board
+                .snapshot()
+                .contains(r#""step":"sending","percent":25"#)
+        );
+        board.note("a", Note::Lost("끊김".into()));
+        assert!(
+            board
+                .snapshot()
+                .contains(r#""step":"failed","reason":"연결이 끊김""#),
+            "끊기면 보내는 중을 실패로"
+        );
+        board.note("a", Note::Connected { key: [1; KEY_LEN] });
+        board.note(
+            "a",
+            Note::AppDone(Err("받은 폰 앱이 보낸 것과 다릅니다".into())),
+        );
+        assert!(
+            board
+                .snapshot()
+                .contains(r#""step":"failed","reason":"받은 폰 앱이 보낸 것과 다릅니다""#)
+        );
+        board.note(
+            "a",
+            Note::PhoneApp {
+                version: Some("0.2.0".into()),
+            },
+        );
+        assert!(
+            board.snapshot().contains(r#""appUpdate":false"#),
+            "새 판이 되면 단추를 내림"
+        );
     }
 
     #[test]
