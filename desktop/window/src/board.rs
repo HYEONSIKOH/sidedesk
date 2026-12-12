@@ -98,6 +98,9 @@ pub trait SelfUpdate: Send + Sync {
     fn check(&self) -> Result<Option<String>, String>;
     /// 받아서 확인하고 바꿔 끼운다. 성공하면 앱을 끝내고 새 앱이 뜬다(돌아오지 않을 수 있다).
     fn install(&self, version: &str) -> Result<(), String>;
+    /// 미리 보기 판(베타)도 새 버전으로 찾는지
+    fn beta(&self) -> bool;
+    fn set_beta(&self, on: bool) -> Result<(), String>;
 }
 
 /// 새 버전 확인 주기
@@ -257,10 +260,12 @@ impl Board {
                 ("failed", version.as_deref(), Some(reason.as_str()))
             }
         };
+        let beta = self.update.is_some_and(|update| update.beta());
         json::object(&[
             ("step", json::text(step)),
             ("version", json::optional(version)),
             ("reason", json::optional(reason)),
+            ("beta", beta.to_string()),
         ])
     }
 
@@ -353,6 +358,18 @@ impl Board {
                 return;
             }
             "update-install" => self.start_update(),
+            "update-beta" => {
+                let Some(update) = self.update else { return };
+                if let Err(error) = update.set_beta(value == "true") {
+                    self.lock().notice = Some(Notice {
+                        text: error,
+                        good: false,
+                    });
+                } else {
+                    // 찾는 범위가 바뀌었으니 다시 확인한다(바꿔 끼우는 중이면 건너뜀).
+                    thread::spawn(move || self.check_update());
+                }
+            }
             "claude-answers" => {
                 if let Some(claude) = self.claude
                     && let Err(error) = claude.set(value == "true")
@@ -1696,11 +1713,21 @@ mod tests {
         newer: Option<String>,
         fail_install: bool,
         installed: Mutex<Vec<String>>,
+        beta: Mutex<bool>,
+        checks: Mutex<u32>,
     }
 
     impl SelfUpdate for FakeUpdate {
         fn check(&self) -> Result<Option<String>, String> {
+            *self.checks.lock().unwrap() += 1;
             Ok(self.newer.clone())
+        }
+        fn beta(&self) -> bool {
+            *self.beta.lock().unwrap()
+        }
+        fn set_beta(&self, on: bool) -> Result<(), String> {
+            *self.beta.lock().unwrap() = on;
+            Ok(())
         }
         fn install(&self, version: &str) -> Result<(), String> {
             self.installed.lock().unwrap().push(version.to_owned());
@@ -1720,6 +1747,8 @@ mod tests {
             newer: newer.map(str::to_owned),
             fail_install,
             installed: Mutex::default(),
+            beta: Mutex::default(),
+            checks: Mutex::default(),
         }));
         let keys: &'static MemoryKeys = Box::leak(Box::default());
         let requests: &'static PairRequests = Box::leak(Box::default());
@@ -1753,6 +1782,21 @@ mod tests {
         // 새 버전이 없으면 설치 명령은 아무 일도 하지 않는다.
         board.command(r#"{"update-install":true}"#);
         assert!(board.snapshot().contains(r#""step":"latest""#));
+    }
+
+    #[test]
+    fn turning_beta_on_saves_it_and_checks_again() {
+        let (board, update) = update_board(None, false);
+        assert!(board.snapshot().contains(r#""beta":false"#));
+        board.command(r#"{"update-beta":true}"#);
+        assert!(*update.beta.lock().unwrap());
+        wait_for(
+            board,
+            r#""step":"latest","version":null,"reason":null,"beta":true"#,
+        );
+        assert_eq!(*update.checks.lock().unwrap(), 1);
+        board.command(r#"{"update-beta":false}"#);
+        wait_for(board, r#""beta":false"#);
     }
 
     #[test]

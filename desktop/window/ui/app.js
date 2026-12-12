@@ -142,6 +142,13 @@ function renderUpdate(update) {
   $('update-install').textContent = step === 'failed' ? '다시 시도' : '업데이트';
   $('update-reason').hidden = !reason;
   $('update-reason').textContent = reason || '';
+  $('beta-label').hidden = false;
+  $('beta-row').hidden = false;
+  document.querySelectorAll('.segment [data-beta]').forEach((b) => {
+    const picked = b.dataset.beta === String(Boolean(update.beta));
+    b.classList.toggle('on', picked);
+    b.setAttribute('aria-checked', String(picked));
+  });
 }
 
 function renderClaude(on) {
@@ -177,6 +184,8 @@ function renderWeather(weather) {
 document.querySelectorAll('.menu-item').forEach((b) => b.addEventListener('click', () => show(b.dataset.page)));
 $('update-check').addEventListener('click', () => send({ 'update-check': true }));
 $('update-install').addEventListener('click', () => send({ 'update-install': true }));
+document.querySelectorAll('.segment [data-beta]').forEach((b) =>
+  b.addEventListener('click', () => send({ 'update-beta': b.dataset.beta === 'true' })));
 document.querySelectorAll('.segment [data-claude]').forEach((b) =>
   b.addEventListener('click', () => send({ 'claude-answers': b.dataset.claude === 'true' })));
 $('weather-choice').addEventListener('change', (event) => send({ weather: event.target.value }));

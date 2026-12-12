@@ -1,14 +1,20 @@
-//! 이 컴퓨터 앱 업데이트. 깃허브 릴리즈의 SHA256SUMS.txt 로 새 버전을 찾고, 설치 파일을 받아
-//! 그 해시로 확인한 뒤 바꿔 끼운다. 받기는 운영체제에 들어 있는 curl 로 한다.
+//! 이 컴퓨터 앱 업데이트. 깃허브 릴리즈 목록에서 새 버전을 찾고(베타를 켜면 미리 보기 판까지),
+//! 그 릴리즈의 SHA256SUMS.txt 해시로 받은 설치 파일을 확인한 뒤 바꿔 끼운다.
+//! 받기는 운영체제에 들어 있는 curl 로 한다.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use sidedesk_window::SelfUpdate;
 
 const RELEASES: &str = "https://github.com/HYEONSIKOH/sidedesk/releases";
+/// 릴리즈 목록(최근 것부터). 로그인 없이 한 시간에 60번까지 물을 수 있다.
+const RELEASE_LIST: &str = "https://api.github.com/repos/HYEONSIKOH/sidedesk/releases?per_page=30";
+/// 이 파일이 업데이트 폴더에 있으면 베타도 찾는다.
+const BETA_FILE: &str = "beta";
 /// 이 운영체제의 설치 파일 이름 끝(release.yml 이 올리는 이름)
 #[cfg(target_os = "macos")]
 const SUFFIX: &str = "-mac.dmg";
@@ -31,10 +37,27 @@ impl GithubUpdate {
 
 impl SelfUpdate for GithubUpdate {
     fn check(&self) -> Result<Option<String>, String> {
-        let sums = fetch_text(&format!("{RELEASES}/latest/download/SHA256SUMS.txt"))?;
-        let (version, _) =
-            parse_sums(&sums, SUFFIX).ok_or("릴리즈에 이 컴퓨터용 파일이 없습니다")?;
+        let list = fetch_text(RELEASE_LIST, 4 * 1024 * 1024)?;
+        let version = newest_release(&list, SUFFIX, self.beta())?
+            .ok_or("깃허브에 이 컴퓨터용 릴리즈가 아직 없습니다")?;
         Ok(is_newer(&version, env!("CARGO_PKG_VERSION")).then_some(version))
+    }
+
+    fn beta(&self) -> bool {
+        self.folder.join(BETA_FILE).is_file()
+    }
+
+    fn set_beta(&self, on: bool) -> Result<(), String> {
+        let file = self.folder.join(BETA_FILE);
+        let done = if on {
+            fs::create_dir_all(&self.folder).and_then(|()| fs::write(&file, b"on\n"))
+        } else {
+            match fs::remove_file(&file) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            }
+        };
+        done.map_err(|_| "베타 설정을 저장하지 못했습니다".to_owned())
     }
 
     fn install(&self, version: &str) -> Result<(), String> {
@@ -43,7 +66,7 @@ impl SelfUpdate for GithubUpdate {
             return Err("버전 모양이 아닙니다".to_owned());
         }
         let base = format!("{RELEASES}/download/v{version}");
-        let sums = fetch_text(&format!("{base}/SHA256SUMS.txt"))?;
+        let sums = fetch_text(&format!("{base}/SHA256SUMS.txt"), 65536)?;
         let hash = match parse_sums(&sums, SUFFIX) {
             Some((found, hash)) if found == version => hash,
             _ => return Err("릴리즈에 이 컴퓨터용 파일이 없습니다".to_owned()),
@@ -61,6 +84,41 @@ impl SelfUpdate for GithubUpdate {
         let _ = fs::remove_file(&file);
         sidedesk_window::quit()
     }
+}
+
+/// 릴리즈 목록(깃허브 API 글)에서 이 운영체제 파일과 SHA256SUMS.txt 가 함께 있는 가장 높은 버전.
+/// 초안은 빼고, 베타가 꺼져 있으면 미리 보기 판도 뺀다.
+pub fn newest_release(list: &str, suffix: &str, beta: bool) -> Result<Option<String>, String> {
+    let list: Value = serde_json::from_str(list).map_err(|_| "릴리즈 목록 모양이 이상합니다")?;
+    let releases = list.as_array().ok_or("릴리즈 목록 모양이 이상합니다")?;
+    let mut best: Option<String> = None;
+    for release in releases {
+        let flag = |key: &str| release[key].as_bool().unwrap_or(true);
+        if flag("draft") || (!beta && flag("prerelease")) {
+            continue;
+        }
+        let Some(version) = release["tag_name"]
+            .as_str()
+            .and_then(|t| t.strip_prefix('v'))
+        else {
+            continue;
+        };
+        if !numeric(version) {
+            continue;
+        }
+        let names: Vec<&str> = release["assets"]
+            .as_array()
+            .map(|assets| assets.iter().filter_map(|a| a["name"].as_str()).collect())
+            .unwrap_or_default();
+        let file = format!("SideDesk-{version}{suffix}");
+        if !names.contains(&file.as_str()) || !names.contains(&"SHA256SUMS.txt") {
+            continue;
+        }
+        if best.as_deref().is_none_or(|old| is_newer(version, old)) {
+            best = Some(version.to_owned());
+        }
+    }
+    Ok(best)
 }
 
 /// SHA256SUMS.txt 에서 이 운영체제 파일의 (버전, 해시)
@@ -115,8 +173,8 @@ fn curl() -> Command {
     Command::new("/usr/bin/curl")
 }
 
-/// 작은 글(SHA256SUMS.txt)을 받는다.
-fn fetch_text(url: &str) -> Result<String, String> {
+/// 작은 글(릴리즈 목록, SHA256SUMS.txt)을 받는다. `limit` 바이트를 넘으면 받지 않는다.
+fn fetch_text(url: &str, limit: u32) -> Result<String, String> {
     let output = curl()
         .args([
             "-fsSL",
@@ -124,9 +182,11 @@ fn fetch_text(url: &str) -> Result<String, String> {
             "=https",
             "--max-time",
             "30",
+            "-H",
+            "Accept: application/vnd.github+json",
             "--max-filesize",
-            "65536",
         ])
+        .arg(limit.to_string())
         .arg(url)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -347,6 +407,51 @@ mod tests {
         );
         // 이진 표시(*)가 붙어도 읽는다.
         assert!(parse_sums(&format!("{HASH} *SideDesk-1.0.0-mac.dmg"), "-mac.dmg").is_some());
+    }
+
+    #[test]
+    fn picks_the_newest_release_and_beta_only_when_on() {
+        let list = r#"[
+          {"tag_name":"v0.3.0","draft":true,"prerelease":false,
+           "assets":[{"name":"SideDesk-0.3.0-mac.dmg"},{"name":"SHA256SUMS.txt"}]},
+          {"tag_name":"v0.2.1","draft":false,"prerelease":true,
+           "assets":[{"name":"SideDesk-0.2.1-mac.dmg"},{"name":"SHA256SUMS.txt"}]},
+          {"tag_name":"v0.2.0","draft":false,"prerelease":false,
+           "assets":[{"name":"SideDesk-0.2.0-windows-x64.zip"},{"name":"SHA256SUMS.txt"}]},
+          {"tag_name":"v0.1.10","draft":false,"prerelease":false,
+           "assets":[{"name":"SideDesk-0.1.10-mac.dmg"},{"name":"SHA256SUMS.txt"}]},
+          {"tag_name":"v0.1.9","draft":false,"prerelease":false,
+           "assets":[{"name":"SideDesk-0.1.9-mac.dmg"},{"name":"SHA256SUMS.txt"}]},
+          {"tag_name":"v0.9.0","draft":false,"prerelease":false,
+           "assets":[{"name":"SideDesk-0.9.0-mac.dmg"}]},
+          {"tag_name":"v1..0","draft":false,"prerelease":false,
+           "assets":[{"name":"SideDesk-1..0-mac.dmg"},{"name":"SHA256SUMS.txt"}]}
+        ]"#;
+        // 초안, 다른 운영체제 파일만 있는 것, 체크섬 없는 것, 버전 모양이 아닌 것은 뺀다.
+        assert_eq!(
+            newest_release(list, "-mac.dmg", false).unwrap().as_deref(),
+            Some("0.1.10")
+        );
+        assert_eq!(
+            newest_release(list, "-mac.dmg", true).unwrap().as_deref(),
+            Some("0.2.1")
+        );
+        assert_eq!(newest_release("[]", "-mac.dmg", true).unwrap(), None);
+        assert!(newest_release("{}", "-mac.dmg", true).is_err());
+    }
+
+    #[test]
+    fn beta_setting_is_kept_in_the_update_folder() {
+        let folder = std::env::temp_dir().join(format!("sidedesk-beta-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let update = GithubUpdate::new(folder.clone());
+        assert!(!update.beta());
+        update.set_beta(true).unwrap();
+        assert!(GithubUpdate::new(folder.clone()).beta());
+        update.set_beta(false).unwrap();
+        update.set_beta(false).unwrap();
+        assert!(!update.beta());
+        let _ = fs::remove_dir_all(&folder);
     }
 
     #[test]
