@@ -39,7 +39,7 @@ impl SelfUpdate for GithubUpdate {
 
     fn install(&self, version: &str) -> Result<(), String> {
         // 버전은 주소와 파일 이름에 들어가므로 숫자와 점만 받는다.
-        if version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        if !numeric(version) {
             return Err("버전 모양이 아닙니다".to_owned());
         }
         let base = format!("{RELEASES}/download/v{version}");
@@ -71,8 +71,7 @@ pub fn parse_sums(text: &str, suffix: &str) -> Option<(String, String)> {
         let name = parts.next()?.trim_start_matches('*');
         let version = name.strip_prefix("SideDesk-")?.strip_suffix(suffix)?;
         let good = hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
-        let shaped =
-            !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+        let shaped = numeric(version);
         (good && shaped).then(|| (version.to_owned(), hash))
     })
 }
@@ -91,6 +90,13 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// "0.2.0" 처럼 점으로 나눈 숫자뿐인지(빈 칸 없이)
+fn numeric(version: &str) -> bool {
+    version
+        .split('.')
+        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -239,6 +245,15 @@ fn replace(folder: &Path, zip: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|_| "실행 파일 위치를 찾지 못했습니다")?;
     let dir = exe.parent().ok_or("실행 파일 폴더를 찾지 못했습니다")?;
     let name = exe.file_name().ok_or("실행 파일 이름을 찾지 못했습니다")?;
+    // 앱을 끄기 전에 실행 파일 폴더에 쓸 수 있는지 본다(Program Files 등).
+    let probe = dir.join(".sidedesk-update-probe");
+    fs::write(&probe, b"").map_err(|_| {
+        format!(
+            "{} 에 쓸 수 없어 업데이트하지 못합니다(쓸 수 있는 폴더로 옮기세요)",
+            dir.display()
+        )
+    })?;
+    let _ = fs::remove_file(&probe);
     let staged = folder.join("new");
     let _ = fs::remove_dir_all(&staged);
     fs::create_dir_all(&staged).map_err(|_| "업데이트 폴더를 만들지 못했습니다")?;
@@ -250,15 +265,46 @@ fn replace(folder: &Path, zip: &Path) -> Result<(), String> {
         let _ = fs::remove_dir_all(&staged);
         return Err("설치 파일을 풀지 못했습니다".to_owned());
     }
+    // 앱이 끝나길 기다렸다가 파일마다 옛 파일을 .old 로 돌려 두고 새 파일을 넣는다.
+    // 하나라도 끝내 실패하면 넣은 것을 되돌리고 옛 앱을 연다.
+    const SCRIPT: &str = r#"param($p, $from, $to, $exe)
+Wait-Process -Id $p -ErrorAction SilentlyContinue
+$done = @()
+$ok = $true
+foreach ($f in Get-ChildItem -LiteralPath $from -File) {
+  $target = Join-Path $to $f.Name
+  $old = "$target.old"
+  $moved = $false
+  for ($i = 0; $i -lt 20; $i++) {
+    try {
+      if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }
+      if (Test-Path -LiteralPath $target) { Rename-Item -LiteralPath $target -NewName ($f.Name + '.old') -ErrorAction Stop }
+      Copy-Item -LiteralPath $f.FullName -Destination $target -Force -ErrorAction Stop
+      $moved = $true
+      break
+    } catch {
+      if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $target)) {
+        Rename-Item -LiteralPath $old -NewName $f.Name -ErrorAction SilentlyContinue
+      }
+      Start-Sleep -Milliseconds 500
+    }
+  }
+  if (-not $moved) { $ok = $false; break }
+  $done += $target
+}
+foreach ($t in $done) {
+  if ($ok) {
+    Remove-Item -LiteralPath "$t.old" -Force -ErrorAction SilentlyContinue
+  } else {
+    Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue
+    Rename-Item -LiteralPath "$t.old" -NewName (Split-Path $t -Leaf) -ErrorAction SilentlyContinue
+  }
+}
+Remove-Item -LiteralPath $from -Recurse -Force -ErrorAction SilentlyContinue
+Start-Process -FilePath (Join-Path $to $exe)
+"#;
     let script = folder.join("update.ps1");
-    fs::write(
-        &script,
-        "param($p, $from, $to, $exe)\r\n\
-         Wait-Process -Id $p -ErrorAction SilentlyContinue\r\n\
-         Copy-Item -Path (Join-Path $from '*') -Destination $to -Recurse -Force\r\n\
-         Start-Process -FilePath (Join-Path $to $exe)\r\n",
-    )
-    .map_err(|_| "업데이트 폴더에 쓰지 못했습니다")?;
+    fs::write(&script, SCRIPT).map_err(|_| "업데이트 폴더에 쓰지 못했습니다")?;
     let mut shell = Command::new(system.join("WindowsPowerShell\\v1.0\\powershell.exe"));
     no_window(&mut shell);
     shell
@@ -322,5 +368,8 @@ mod tests {
         assert!(!is_newer("0.1", "0.1.0"));
         assert!(!is_newer("0.0.9", "0.1.0"));
         assert!(!is_newer("0.2.0-beta", "0.1.0"));
+        assert!(!numeric("0..1"));
+        assert!(!numeric(".."));
+        assert!(numeric("0.10.2"));
     }
 }
