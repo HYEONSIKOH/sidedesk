@@ -31,6 +31,11 @@ const STATUS = {
   pairing: ['idle', '등록 중'],
 };
 
+// 긴 일련번호는 칸 너비에서 ... 으로 자르고, 마우스를 올리면 전체를 보인다.
+function clip(text) {
+  return el('span', { class: 'clip', title: text }, text);
+}
+
 function pill(status, reason) {
   const [tone, label] = STATUS[status] || STATUS.idle;
   return el('span', {}, el('span', { class: `pill ${tone}` }, label), reason ? el('span', { class: 'reason' }, reason) : null);
@@ -68,7 +73,8 @@ function render(next) {
 
   const registered = state.paired.map((phone) => el('tr', {},
     el('td', {}, phone.name || '이름 없음'),
-    el('td', { class: 'mono' }, phone.serial || '-'),
+    el('td', { class: 'mono' }, clip(phone.serial || '-')),
+    el('td', { class: 'nowrap' }, phone.appVersion || '-'),
     el('td', { class: 'nowrap' }, phone.link || '-'),
     el('td', {}, pill(phone.status, phone.reason)),
     el('td', { class: 'end' }, el('div', { class: 'row-actions' },
@@ -97,7 +103,8 @@ function render(next) {
     if (pair) pair.disabled = busy || phone.status === 'blocked';
     return el('tr', {},
       el('td', {}, phone.name),
-      el('td', { class: 'mono' }, phone.link === 'USB' ? phone.id : '-'),
+      el('td', { class: 'mono' }, clip(phone.link === 'USB' ? phone.id : '-')),
+      el('td', { class: 'nowrap' }, '-'),
       el('td', { class: 'nowrap' }, phone.link),
       el('td', {}, pill(phone.status, phone.reason)),
       el('td', { class: 'end' }, el('div', { class: 'row-actions' },

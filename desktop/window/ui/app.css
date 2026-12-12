@@ -86,6 +86,7 @@ td { padding: 14px 8px; border-bottom: 1px solid var(--line); font-size: 13px; v
 .end { text-align: right; }
 .nowrap { white-space: nowrap; }
 .mono { font-family: var(--mono); font-size: 12px; color: var(--ink-soft); }
+.clip { display: block; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { display: block; color: var(--muted); font-size: 12px; }
 .empty { margin: 40px 0; text-align: center; color: var(--muted); font-size: 13px; }
 
@@ -170,6 +171,15 @@ td { padding: 14px 8px; border-bottom: 1px solid var(--line); font-size: 13px; v
 .callout span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
 .callout .button { flex: none; }
 
+/* 기기 표는 칸 너비를 고정해 기기와 단추가 바뀌어도 칸 자리가 흔들리지 않게 한다. */
+table.devices { table-layout: fixed; }
+table.devices .c-serial { width: 260px; }
+table.devices .c-version { width: 76px; }
+table.devices .c-link { width: 84px; }
+table.devices .c-status { width: 120px; }
+table.devices .c-actions { width: 220px; }
+table.devices td { overflow: hidden; text-overflow: ellipsis; }
+table.devices .clip { max-width: 100%; }
 table.keys { margin-top: 18px; }
 table.keys td { padding: 10px 8px; }
 table.keys tbody tr { transition: background-color 0.12s; }
