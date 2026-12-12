@@ -142,8 +142,6 @@ function renderUpdate(update) {
   $('update-install').textContent = step === 'failed' ? '다시 시도' : '업데이트';
   $('update-reason').hidden = !reason;
   $('update-reason').textContent = reason || '';
-  $('beta-label').hidden = false;
-  $('beta-row').hidden = false;
   document.querySelectorAll('.segment [data-beta]').forEach((b) => {
     const picked = b.dataset.beta === String(Boolean(update.beta));
     b.classList.toggle('on', picked);
