@@ -105,6 +105,7 @@ function render(next) {
 
   $('computer-name').textContent = state.computer.name;
   $('version').textContent = state.computer.version;
+  renderUpdate(state.update);
   $('fingerprint').textContent = state.computer.fingerprint;
 
   $('pairing').hidden = !busy;
@@ -118,6 +119,29 @@ function render(next) {
     $('pairing-yes').disabled = !code || waiting;
     $('pairing-no').disabled = !code || waiting;
   }
+}
+
+function renderUpdate(update) {
+  const shown = Boolean(update);
+  $('update-label').hidden = !shown;
+  $('update-row').hidden = !shown;
+  if (!shown) return;
+  const { step, version, reason } = update;
+  const text = {
+    unknown: '아직 확인하지 않았습니다',
+    checking: '확인하는 중',
+    latest: '최신 버전입니다',
+    available: `새 버전 ${version} 이 있습니다`,
+    installing: `${version} 을 받아 바꾸는 중`,
+    failed: version ? `${version} 으로 바꾸지 못했습니다` : '확인하지 못했습니다',
+  }[step] || '';
+  $('update-text').textContent = text;
+  $('update-check').disabled = step === 'checking' || step === 'installing';
+  const canInstall = step === 'available' || (step === 'failed' && Boolean(version));
+  $('update-install').hidden = !canInstall;
+  $('update-install').textContent = step === 'failed' ? '다시 시도' : '업데이트';
+  $('update-reason').hidden = !reason;
+  $('update-reason').textContent = reason || '';
 }
 
 function renderClaude(on) {
@@ -151,6 +175,8 @@ function renderWeather(weather) {
 }
 
 document.querySelectorAll('.menu-item').forEach((b) => b.addEventListener('click', () => show(b.dataset.page)));
+$('update-check').addEventListener('click', () => send({ 'update-check': true }));
+$('update-install').addEventListener('click', () => send({ 'update-install': true }));
 document.querySelectorAll('.segment [data-claude]').forEach((b) =>
   b.addEventListener('click', () => send({ 'claude-answers': b.dataset.claude === 'true' })));
 $('weather-choice').addEventListener('change', (event) => send({ weather: event.target.value }));

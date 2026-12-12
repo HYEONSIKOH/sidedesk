@@ -72,7 +72,36 @@ struct State {
     installing: HashSet<String>,
     /// adb 기기마다 폰 앱이 깔려 있는지(모르면 없음)
     apps: HashMap<String, bool>,
+    /// 이 컴퓨터 앱의 업데이트 상태
+    update: Update,
 }
+
+/// 이 컴퓨터 앱(SideDesk)의 업데이트 상태
+#[derive(Default, Clone)]
+enum Update {
+    #[default]
+    Unknown,
+    Checking,
+    Latest,
+    Available(String),
+    Installing(String),
+    /// 확인이나 설치 실패. 설치 실패면 다시 누를 수 있게 버전을 둔다.
+    Failed {
+        reason: String,
+        version: Option<String>,
+    },
+}
+
+/// 이 컴퓨터 앱을 깃허브 릴리즈에서 새 버전으로 바꾼다.
+pub trait SelfUpdate: Send + Sync {
+    /// 지금보다 새 버전이 있으면 그 버전
+    fn check(&self) -> Result<Option<String>, String>;
+    /// 받아서 확인하고 바꿔 끼운다. 성공하면 앱을 끝내고 새 앱이 뜬다(돌아오지 않을 수 있다).
+    fn install(&self, version: &str) -> Result<(), String>;
+}
+
+/// 새 버전 확인 주기
+const UPDATE_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// 안드로이드 기기에 폰 앱을 깐다(임시: 앱에 같이 넣은 APK 를 adb 로).
 pub trait AppInstall: Send + Sync {
@@ -103,6 +132,7 @@ pub struct Board {
     weather: Option<&'static dyn WeatherSetup>,
     install: Option<&'static dyn AppInstall>,
     claude: Option<&'static dyn ClaudeAnswers>,
+    update: Option<&'static dyn SelfUpdate>,
     /// 키 저장과 지우기를 한 줄로 세운다. 키체인이 사람에게 물어도 화면 상태 잠금은 잡지 않는다.
     key_io: Mutex<()>,
 }
@@ -123,6 +153,7 @@ impl Board {
             weather: None,
             install: None,
             claude: None,
+            update: None,
             key_io: Mutex::new(()),
         }
     }
@@ -143,6 +174,94 @@ impl Board {
     pub fn with_claude(mut self, claude: &'static dyn ClaudeAnswers) -> Self {
         self.claude = Some(claude);
         self
+    }
+
+    /// 정보 칸의 업데이트 줄. 없으면 그 줄이 보이지 않는다.
+    pub fn with_update(mut self, update: &'static dyn SelfUpdate) -> Self {
+        self.update = Some(update);
+        self
+    }
+
+    /// 켤 때 한 번, 그 뒤 한 시간마다 새 버전을 확인한다.
+    pub fn run_update_checks(&'static self) {
+        if self.update.is_none() {
+            return;
+        }
+        loop {
+            self.check_update();
+            thread::sleep(UPDATE_EVERY);
+        }
+    }
+
+    /// 새 버전 확인(잠금 밖에서 인터넷에 묻는다). 바꿔 끼우는 중이면 건너뛴다.
+    fn check_update(&self) {
+        let Some(update) = self.update else { return };
+        {
+            let mut state = self.lock();
+            if matches!(state.update, Update::Checking | Update::Installing(_)) {
+                return;
+            }
+            state.update = Update::Checking;
+        }
+        self.publish();
+        let result = match update.check() {
+            Ok(Some(version)) => Update::Available(version),
+            Ok(None) => Update::Latest,
+            Err(reason) => Update::Failed {
+                reason,
+                version: None,
+            },
+        };
+        self.lock().update = result;
+        self.publish();
+    }
+
+    /// 받은 새 버전으로 바꿔 끼운다. 따로 스레드에서.
+    fn start_update(&'static self) {
+        let Some(update) = self.update else { return };
+        let version = {
+            let mut state = self.lock();
+            let version = match &state.update {
+                Update::Available(version)
+                | Update::Failed {
+                    version: Some(version),
+                    ..
+                } => version.clone(),
+                _ => return,
+            };
+            state.update = Update::Installing(version.clone());
+            version
+        };
+        thread::spawn(move || {
+            if let Err(reason) = update.install(&version) {
+                self.lock().update = Update::Failed {
+                    reason,
+                    version: Some(version),
+                };
+                self.publish();
+            }
+        });
+    }
+
+    fn update_json(&self, state: &State) -> String {
+        if self.update.is_none() {
+            return "null".to_owned();
+        }
+        let (step, version, reason) = match &state.update {
+            Update::Unknown => ("unknown", None, None),
+            Update::Checking => ("checking", None, None),
+            Update::Latest => ("latest", None, None),
+            Update::Available(version) => ("available", Some(version.as_str()), None),
+            Update::Installing(version) => ("installing", Some(version.as_str()), None),
+            Update::Failed { reason, version } => {
+                ("failed", version.as_deref(), Some(reason.as_str()))
+            }
+        };
+        json::object(&[
+            ("step", json::text(step)),
+            ("version", json::optional(version)),
+            ("reason", json::optional(reason)),
+        ])
     }
 
     /// 앱 설치는 오래 걸리므로 따로 스레드에서. adb 로 들어온 기기만, 한 기기에 하나씩.
@@ -229,6 +348,11 @@ impl Board {
             "weather" => self.choose_weather(&value),
             "kma-key" => self.put_key(value),
             "kma-key-clear" => self.clear_key(),
+            "update-check" => {
+                thread::spawn(move || self.check_update());
+                return;
+            }
+            "update-install" => self.start_update(),
             "claude-answers" => {
                 if let Some(claude) = self.claude
                     && let Err(error) = claude.set(value == "true")
@@ -633,6 +757,7 @@ impl Board {
                     None => "null".to_owned(),
                 },
             ),
+            ("update", self.update_json(&state)),
         ])
     }
 
@@ -1565,6 +1690,94 @@ mod tests {
             *self.on.lock().unwrap() = on;
             Ok(())
         }
+    }
+
+    struct FakeUpdate {
+        newer: Option<String>,
+        fail_install: bool,
+        installed: Mutex<Vec<String>>,
+    }
+
+    impl SelfUpdate for FakeUpdate {
+        fn check(&self) -> Result<Option<String>, String> {
+            Ok(self.newer.clone())
+        }
+        fn install(&self, version: &str) -> Result<(), String> {
+            self.installed.lock().unwrap().push(version.to_owned());
+            if self.fail_install {
+                Err("받은 파일이 릴리즈와 다릅니다".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    fn update_board(
+        newer: Option<&str>,
+        fail_install: bool,
+    ) -> (&'static Board, &'static FakeUpdate) {
+        let update: &'static FakeUpdate = Box::leak(Box::new(FakeUpdate {
+            newer: newer.map(str::to_owned),
+            fail_install,
+            installed: Mutex::default(),
+        }));
+        let keys: &'static MemoryKeys = Box::leak(Box::default());
+        let requests: &'static PairRequests = Box::leak(Box::default());
+        let computer = Computer {
+            name: "맥".into(),
+            version: "0.1.0".into(),
+            key: [7; KEY_LEN],
+        };
+        let board = Board::new(computer, keys, requests).with_update(update);
+        (Box::leak(Box::new(board)), update)
+    }
+
+    fn wait_for(board: &Board, text: &str) {
+        for _ in 0..200 {
+            if board.snapshot().contains(text) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("{text} 이 보이지 않음: {}", board.snapshot());
+    }
+
+    #[test]
+    fn update_row_shows_only_with_an_updater() {
+        let (board, _) = weather_board();
+        assert!(board.snapshot().contains(r#""update":null"#));
+        let (board, _) = update_board(None, false);
+        assert!(board.snapshot().contains(r#""update":{"step":"unknown""#));
+        board.check_update();
+        assert!(board.snapshot().contains(r#""step":"latest""#));
+        // 새 버전이 없으면 설치 명령은 아무 일도 하지 않는다.
+        board.command(r#"{"update-install":true}"#);
+        assert!(board.snapshot().contains(r#""step":"latest""#));
+    }
+
+    #[test]
+    fn a_newer_version_can_be_installed_and_retried_after_failure() {
+        let (board, update) = update_board(Some("0.2.0"), true);
+        board.check_update();
+        assert!(
+            board
+                .snapshot()
+                .contains(r#""step":"available","version":"0.2.0""#)
+        );
+        board.command(r#"{"update-install":true}"#);
+        wait_for(
+            board,
+            r#""step":"failed","version":"0.2.0","reason":"받은 파일이 릴리즈와 다릅니다""#,
+        );
+        // 실패한 뒤 다시 누르면 같은 버전을 다시 깐다.
+        board.command(r#"{"update-install":true}"#);
+        for _ in 0..200 {
+            if update.installed.lock().unwrap().len() == 2 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(*update.installed.lock().unwrap(), ["0.2.0", "0.2.0"]);
     }
 
     #[test]

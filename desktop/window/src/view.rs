@@ -93,6 +93,14 @@ pub fn on_exit(work: impl Fn() + Send + Sync + 'static) {
     let _ = ON_EXIT.set(Box::new(work));
 }
 
+/// 끝낼 일을 하고 앱을 끝낸다(업데이트로 새 앱을 띄운 뒤).
+pub fn quit() -> ! {
+    if let Some(work) = ON_EXIT.get() {
+        work();
+    }
+    std::process::exit(0)
+}
+
 /// 단축키 칸. 기기 칸(Board)과 따로 그린다.
 static SHORTCUTS: std::sync::OnceLock<&'static crate::ShortcutsPanel> = std::sync::OnceLock::new();
 
