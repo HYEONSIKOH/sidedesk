@@ -115,7 +115,7 @@ private fun Desk(m: Models, restState: RestState) {
             m.desk::confirmKill, m.desk::dismissNotice,
         )
     }
-    val pick = remember { PickActions(m.clock::setFace, m.clock::setTheme, m.clock::done) }
+    val pick = remember { PickActions(m.clock::setFace, m.clock::setTheme, m.clock::done, m.clock::forgetComputer) }
     val panel = remember(restState) {
         RestPanel(
             restState, m.canSetStrength,

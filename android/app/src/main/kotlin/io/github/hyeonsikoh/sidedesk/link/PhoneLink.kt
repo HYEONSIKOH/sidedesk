@@ -64,6 +64,17 @@ class PhoneLink(context: Context, private val keys: KeyFiles) : ComputerLink {
 
     override fun music(command: MusicCommand) = owner.music(command)
 
+    override val computers get() = keys.saved
+
+    override fun connectedComputer(): String? =
+        if (state.value is LinkState.Connected) owner.currentComputer()?.let(KeyFiles::encode) else null
+
+    override fun forgetComputer(id: String) {
+        val wasConnected = connectedComputer() == id
+        keys.forget(id)
+        if (wasConnected) reconnect()
+    }
+
     /** 시작된 상태에서만 다시 연다(앱이 뒤에 있으면 앞으로 올 때 열린다). */
     override fun reconnect() {
         if (listener == null) return
