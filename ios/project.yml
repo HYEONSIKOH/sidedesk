@@ -45,7 +45,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: 케이블 없이 컴퓨터와 연결합니다
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 대략적인 위치를 컴퓨터를 거쳐 날씨 제공처로 보내 날씨를 받습니다
-        MARKETING_VERSION: 0.1.0
+        MARKETING_VERSION: 0.1.1
         CURRENT_PROJECT_VERSION: 1
   SideDeskTests:
     type: bundle.unit-test
