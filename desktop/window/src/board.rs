@@ -674,6 +674,7 @@ impl Board {
             Ok(trusted) => (trusted, None),
             Err(error) => (Vec::new(), Some(error.0)),
         };
+        let devices = self.keys.devices().unwrap_or_default();
         let state = self.lock();
         let paired = trusted.iter().map(|paired| {
             // 붙었던 기록이 없으면 저장한 일련번호(USB)나 알림 신호 지문(블루투스)으로 찾는다.
@@ -706,10 +707,11 @@ impl Board {
                 _ if plugged.is_some() => ("waiting", None),
                 _ => ("idle", None),
             };
-            let serial = plugged
-                .filter(|phone| phone.link == Link::Usb)
-                .map(|phone| phone.id.as_str())
-                .or((!paired.serial.is_empty()).then_some(paired.serial.as_str()));
+            // USB 든 블루투스든 폰 앱이 알린 기기 고유값을 보인다. 옛 앱이라 모르면 비워 둔다.
+            let serial = devices
+                .iter()
+                .find(|(key, _)| *key == paired.key)
+                .map(|(_, device)| device.as_str());
             let link = plugged.map(|phone| phone.link.to_string());
             let android = plugged
                 .filter(|phone| Self::is_android(&state, &phone.id))
@@ -1225,7 +1227,10 @@ mod tests {
     const BLE: Source = Source::of(Link::Ble);
 
     #[derive(Default)]
-    struct MemoryKeys(StdMutex<Vec<Paired>>);
+    struct MemoryKeys(
+        StdMutex<Vec<Paired>>,
+        StdMutex<Vec<([u8; KEY_LEN], String)>>,
+    );
 
     impl Keys for MemoryKeys {
         fn identity(&self) -> Result<Identity, PortError> {
@@ -1256,6 +1261,17 @@ mod tests {
         fn forget(&self, key: [u8; KEY_LEN]) -> Result<(), PortError> {
             self.0.lock().unwrap().retain(|paired| paired.key != key);
             Ok(())
+        }
+
+        fn remember_device(&self, key: [u8; KEY_LEN], device: &str) -> Result<(), PortError> {
+            let mut devices = self.1.lock().unwrap();
+            devices.retain(|(saved, _)| *saved != key);
+            devices.push((key, device.to_owned()));
+            Ok(())
+        }
+
+        fn devices(&self) -> Result<Vec<([u8; KEY_LEN], String)>, PortError> {
+            Ok(self.1.lock().unwrap().clone())
         }
     }
 
@@ -1527,9 +1543,16 @@ mod tests {
         let snapshot = board.snapshot();
         assert!(snapshot.contains(r#""link":"블루투스""#), "{snapshot}");
         assert!(
-            snapshot.contains(r#""serial":"a""#),
-            "블루투스여도 저장한 일련번호를 보임"
+            snapshot.contains(r#""serial":null"#),
+            "폰이 고유값을 알리기 전에는 비워 둠(adb 일련번호를 보이지 않음)"
         );
+        keys.remember_device([1; KEY_LEN], "9774d56d682e549c")
+            .unwrap();
+        assert!(
+            board.snapshot().contains(r#""serial":"9774d56d682e549c""#),
+            "USB 든 블루투스든 폰이 알린 고유값을 보임"
+        );
+        let snapshot = board.snapshot();
         let attached = snapshot.split(r#""attached":"#).nth(1).unwrap();
         assert!(
             attached.contains(r#""id":"ble:2""#),

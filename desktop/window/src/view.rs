@@ -55,6 +55,8 @@ enum Change {
     /// 화면에서 그대로 돌릴 글(단축키 칸 그리기)
     Script(String),
     Drag,
+    /// 윈도우에서 앱이 그린 제목 줄 단추(min, max, close)
+    Caption(&'static str),
     Mode(&'static str),
     /// 화면이 다 떠서 지금 값을 처음 그릴 차례
     Ready,
@@ -163,6 +165,39 @@ fn tray_pixels(outlined: bool) -> Vec<u8> {
         }
     }
     rgba
+}
+
+/// 윈도우 11 은 창 모서리를 둥글게 해 달라고 한다. 윈도우 10 은 이 설정이 없어 실패하고 각진 채로 둔다.
+#[cfg(target_os = "windows")]
+fn round_corners(window: &Window) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+    };
+    let preference = DWMWCP_ROUND;
+    // SAFETY: 살아 있는 창 핸들과, 호출 동안 사는 값의 주소와 크기를 넘긴다.
+    let _ = unsafe {
+        DwmSetWindowAttribute(
+            HWND(window.hwnd() as _),
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            std::ptr::from_ref(&preference).cast(),
+            std::mem::size_of_val(&preference) as u32,
+        )
+    };
+}
+
+/// 앱이 그린 제목 줄 단추 이름
+fn caption(name: &str) -> Option<&'static str> {
+    ["min", "max", "close"]
+        .into_iter()
+        .find(|known| *known == name)
+}
+
+/// 작업 표시줄과 Alt+Tab 에 보일 앱 아이콘(64x64 RGBA, assets/icon 에서 줄인 것)
+#[cfg(target_os = "windows")]
+fn window_icon() -> Option<tao::window::Icon> {
+    tao::window::Icon::from_rgba(include_bytes!("icon-64.rgba").to_vec(), 64, 64).ok()
 }
 
 fn tray_icon() -> Option<Icon> {
@@ -306,6 +341,16 @@ fn build(
         .with_inner_size(LogicalSize::new(1120.0, 760.0))
         .with_min_inner_size(LogicalSize::new(820.0, 560.0))
         .with_theme(theme(saved));
+    // 윈도우는 시스템 제목 줄이 앱 머리 막대와 색이 따로 놀아서 감추고, 앱이 단추를 그린다.
+    // 그림자를 켜야 창 바깥 가장자리를 끌어 크기를 바꿀 수 있다(웹뷰가 창 안쪽 끝을 덮는다).
+    #[cfg(target_os = "windows")]
+    let builder = {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder
+            .with_decorations(false)
+            .with_undecorated_shadow(true)
+            .with_window_icon(window_icon())
+    };
     // 맥은 제목 줄을 감추고 화면 위쪽 막대가 그 자리를 대신한다.
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -315,6 +360,8 @@ fn build(
     let window = builder
         .build(target)
         .map_err(|error| format!("창을 열지 못함: {error}"))?;
+    #[cfg(target_os = "windows")]
+    round_corners(&window);
     // 윈도우 WebView2 는 자료 폴더를 기본으로 실행 파일 옆에 만든다. 쓰기 금지 폴더에서도 뜨게 설정 폴더에 둔다.
     // 맥은 이 값을 쓰지 않는다.
     let mut context = WebContext::new(Some(data_folder.to_path_buf()));
@@ -334,13 +381,15 @@ fn build(
             if cfg!(target_os = "macos") {
                 "document.documentElement.classList.add('mac');"
             } else {
-                ""
+                "document.documentElement.classList.add('win');"
             }
         ))
         .with_ipc_handler(move |request| {
             let body = request.body();
             if body == "drag" {
                 let _ = ipc.send_event(Change::Drag);
+            } else if let Some(button) = body.strip_prefix("caption:").and_then(caption) {
+                let _ = ipc.send_event(Change::Caption(button));
             } else if let Some(chosen) = body.strip_prefix("mode:").and_then(mode) {
                 let _ = ipc.send_event(Change::Mode(chosen));
             } else if body.trim() == r#"{"ready":true}"# {
@@ -412,6 +461,11 @@ fn handle(parts: &Parts, event: Event<'_, Change>, mode_file: &Path) -> bool {
         Event::UserEvent(Change::Drag) => {
             let _ = window.drag_window();
         }
+        Event::UserEvent(Change::Caption(button)) => match button {
+            "min" => window.set_minimized(true),
+            "max" => window.set_maximized(!window.is_maximized()),
+            _ => return true,
+        },
         Event::UserEvent(Change::Mode(chosen)) => {
             window.set_theme(theme(chosen));
             #[cfg(target_os = "windows")]

@@ -9,6 +9,11 @@
 <header class="top">
   <svg class="logo" viewBox="6 6 92 92" aria-hidden="true" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M44 16 C82 18 84 84 22 84" stroke="currentColor"/><path d="M44 16 C20 12 10 30 18 40 C26 50 44 50 46 62 C48 76 36 86 22 84" stroke="#ff6b4a"/><path d="M90 16 V54" stroke="#ff6b4a"/></svg>
   <span class="brand">SideDesk</span>
+  <div class="caption" aria-label="창">
+    <button class="caption-button" data-caption="min" aria-label="최소화"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10"/></svg></button>
+    <button class="caption-button" data-caption="max" aria-label="최대화"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5h9v9h-9z"/></svg></button>
+    <button class="caption-button close" data-caption="close" aria-label="닫기"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+  </div>
 </header>
 <main class="board">
   <nav class="menu">
@@ -21,11 +26,11 @@
   <section class="page" id="phones">
     <h1>기기</h1>
     <p class="lead">이 컴퓨터에 등록하거나 연결한 기기를 확인하고 관리하는 페이지입니다.</p>
-    <div id="problems"></div>
     <p class="notice" id="notice" hidden></p>
+    <p class="notice calm win-only">윈도우 블루투스 연결은 아직 다듬는 중입니다. 끊기거나 다시 붙는 데 시간이 걸릴 수 있습니다.</p>
     <table class="devices">
       <colgroup><col><col class="c-serial"><col class="c-version"><col class="c-link"><col class="c-status"><col class="c-actions"></colgroup>
-      <thead><tr><th>이름</th><th>일련번호</th><th>앱 버전</th><th>연결 방식</th><th>상태</th><th class="end">관리</th></tr></thead>
+      <thead><tr><th>이름</th><th>기기 ID</th><th>앱 버전</th><th>연결 방식</th><th>상태</th><th class="end">관리</th></tr></thead>
       <tbody id="device-rows"></tbody>
     </table>
     <p class="empty" id="device-empty">기기가 없습니다. 기기를 USB로 연결하고 SideDesk 앱을 여세요.</p>
@@ -93,6 +98,11 @@
           <button role="radio" data-claude="true">켬</button>
         </div>
         <p class="hint">켜면 클로드 코드가 선택지 질문을 띄울 때 폰에서도 골라 답할 수 있습니다. 클로드 설정(~/.claude/settings.json)에 훅 한 줄을 넣고, 끄면 그 줄만 뺍니다.</p>
+      </dd>
+      <dt id="problems-label" hidden>연결</dt>
+      <dd id="problems-row" hidden>
+        <div id="problems"></div>
+        <p class="hint">쓰지 않는 연결 방식의 문제라면 신경 쓰지 않아도 됩니다. 다른 방식의 연결은 그대로 됩니다.</p>
       </dd>
       <dt id="music-label" hidden>음악</dt>
       <dd id="music-row" hidden>

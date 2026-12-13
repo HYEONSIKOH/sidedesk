@@ -222,6 +222,120 @@ fn home_dir() -> std::path::PathBuf {
         .unwrap_or_default()
 }
 
+/// 처음 쓰는 윈도우의 단축키. 설치되지 않은 앱은 뺀다.
+/// 앱 ID(AppsFolder)는 기기마다 같은 것을 먼저 찾고, 기기마다 다른 것(작업 관리자)은 이름으로 찾는다.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn windows_starter(
+    apps: &[sidedesk_domain::AppChoice],
+    home: &Path,
+) -> Vec<sidedesk_domain::Shortcut> {
+    use sidedesk_domain::{Action, Shortcut, SystemAction};
+    let item = |name: &str, icon: &str, color: &str, action: Action| Shortcut {
+        id: 0,
+        name: name.to_owned(),
+        icon: icon.to_owned(),
+        color: color.to_owned(),
+        action,
+    };
+    // 앞의 ID 부터 찾고, 없으면 이름으로 찾는다.
+    let app = |ids: &[&str], names: &[&str], name: &str, icon: &str, color: &str| {
+        let found = ids
+            .iter()
+            .find_map(|id| apps.iter().find(|app| app.bundle == *id))
+            .or_else(|| {
+                names
+                    .iter()
+                    .find_map(|wanted| apps.iter().find(|app| app.name == *wanted))
+            })?;
+        Some(item(
+            name,
+            icon,
+            color,
+            Action::App {
+                bundle: found.bundle.clone(),
+                label: name.to_owned(),
+            },
+        ))
+    };
+    [
+        app(
+            &[
+                "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+                "Microsoft.PowerShell_8wekyb3d8bbwe!App",
+                r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe",
+            ],
+            &[],
+            "터미널",
+            "terminal",
+            "slate",
+        ),
+        Some(item(
+            "파일 탐색기",
+            "folder",
+            "sand",
+            Action::Open {
+                path: home.to_string_lossy().into_owned(),
+            },
+        )),
+        app(
+            &["Microsoft.VisualStudioCode"],
+            &["Visual Studio Code"],
+            "VS Code",
+            "code",
+            "sky",
+        ),
+        Some(item(
+            "브라우저",
+            "browser",
+            "teal",
+            Action::Url {
+                url: "https://github.com".to_owned(),
+            },
+        )),
+        app(
+            &["SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify"],
+            &["Spotify"],
+            "Spotify",
+            "music",
+            "green",
+        ),
+        app(
+            &["Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"],
+            &["계산기", "Calculator"],
+            "계산기",
+            "calculator",
+            "gray",
+        ),
+        app(
+            &["windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"],
+            &[],
+            "설정",
+            "settings",
+            "gray",
+        ),
+        app(&[], &["작업 관리자", "Task Manager"], "작업 관리자", "activity", "green"),
+        Some(item(
+            "음소거",
+            "volume",
+            "orange",
+            Action::System {
+                action: SystemAction::Mute,
+            },
+        )),
+        Some(item(
+            "잠금",
+            "lock",
+            "rose",
+            Action::System {
+                action: SystemAction::Lock,
+            },
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// 처음 쓰는 맥의 단축키. 설치되지 않은 앱은 뺀다.
 #[cfg(target_os = "macos")]
 fn mac_starter(
@@ -343,7 +457,14 @@ fn hub(folder: &Path) -> (Hub, Arc<WeatherPrefs>, Help) {
     // 클로드 선택지 질문을 폰에서 답한다(설정 창에서 훅을 켠 경우).
     let hub = hub.with_asks(Box::new(asks::FileAsks::new(folder)));
     let launcher = Arc::new(WindowsLauncher::default());
-    let deck = sidedesk_domain::Deck::new(Box::new(ShortcutsFile::new(folder)), launcher.clone());
+    let starter = windows_starter(
+        &sidedesk_domain::ShortcutHelp::apps(launcher.as_ref()),
+        &std::env::home_dir().unwrap_or_default(),
+    );
+    let deck = sidedesk_domain::Deck::new(
+        Box::new(ShortcutsFile::new(folder).with_starter(starter)),
+        launcher.clone(),
+    );
     let jukebox = sidedesk_domain::Jukebox::new(
         Box::new(WindowsPlayer::default()),
         Box::new(WindowsSpeaker),
@@ -594,7 +715,12 @@ fn window() -> Result<(), String> {
         sidedesk_window::with_shortcuts(Box::leak(Box::new(panel)));
     }
     // 끝내기(메뉴 막대)나 로그아웃 때 돌고 있는 gh, glab 을 끝내고 나간다.
-    sidedesk_window::on_exit(|| context.hub.stop());
+    sidedesk_window::on_exit(|| {
+        context.hub.stop();
+        // 블루투스 연결을 직접 놓고 나간다(다시 켠 앱이 바로 붙게).
+        #[cfg(target_os = "windows")]
+        sidedesk_windows::release_bluetooth();
+    });
     thread::spawn(move || {
         let _lock = lock;
         let usb = AdbLinks::default();
@@ -622,4 +748,56 @@ fn window() -> Result<(), String> {
         keep_connected(&[&usb, &iphone], context, &AtomicBool::new(false));
     });
     sidedesk_window::open(board, mode_file, data_folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn choice(name: &str, bundle: &str) -> sidedesk_domain::AppChoice {
+        sidedesk_domain::AppChoice {
+            name: name.to_owned(),
+            bundle: bundle.to_owned(),
+            icon: String::new(),
+            color: String::new(),
+        }
+    }
+
+    #[test]
+    fn windows_starter_keeps_only_installed_apps() {
+        let apps = [
+            choice("PowerShell", "Microsoft.PowerShell_8wekyb3d8bbwe!App"),
+            choice("계산기", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
+            choice("작업 관리자", "Microsoft.AutoGenerated.{49478E75}"),
+        ];
+        let starter = windows_starter(&apps, Path::new(r"C:\Users\a"));
+        let names: Vec<&str> = starter.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "터미널",
+                "파일 탐색기",
+                "브라우저",
+                "계산기",
+                "작업 관리자",
+                "음소거",
+                "잠금"
+            ],
+            "VS Code, Spotify, 설정은 없어서 뺌"
+        );
+        assert!(
+            matches!(
+                &starter[0].action,
+                sidedesk_domain::Action::App { bundle, .. } if bundle == "Microsoft.PowerShell_8wekyb3d8bbwe!App"
+            ),
+            "윈도우 터미널이 없으면 PowerShell"
+        );
+        assert!(
+            matches!(
+                &starter[4].action,
+                sidedesk_domain::Action::App { bundle, .. } if bundle == "Microsoft.AutoGenerated.{49478E75}"
+            ),
+            "작업 관리자는 이름으로 찾음"
+        );
+    }
 }

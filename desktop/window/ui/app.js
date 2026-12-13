@@ -1,14 +1,39 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
+// 윈도우 WebView2 는 창을 만들 때 넣은 스크립트가 문서보다 먼저 돌아 표시가 빠질 수 있어 여기서도 붙인다.
+if (/Windows/.test(navigator.userAgent)) document.documentElement.classList.add('win');
 const send = (message) => window.ipc.postMessage(JSON.stringify(message));
 document.querySelector(".top").addEventListener("mousedown", (event) => {
-  if (event.button === 0) window.ipc.postMessage("drag");
+  if (event.button === 0 && !event.target.closest('.caption')) window.ipc.postMessage("drag");
+});
+// 윈도우는 시스템 제목 줄을 감추고 머리 막대에 창 단추를 둔다. 머리 막대를 두 번 누르면 최대화.
+document.querySelectorAll('.caption-button').forEach((b) =>
+  b.addEventListener('click', () => window.ipc.postMessage(`caption:${b.dataset.caption}`)));
+document.querySelector('.top').addEventListener('dblclick', (event) => {
+  if (document.documentElement.classList.contains('win') && !event.target.closest('.caption')) {
+    window.ipc.postMessage('caption:max');
+  }
 });
 let state = null;
 // 짝 끊기를 한 번 누른 키. 화면을 다시 그려도 확인 상태를 이어 간다.
 let confirming = null;
 let confirmTimer = 0;
+
+// 연결 문제 한 줄. 어느 연결인지 알약으로, 까닭은 짧게 나눠 보인다.
+// 예: "adb 서버에 접속하지 못함: connection timed out"
+function problemRow(text) {
+  const kind = text.startsWith('adb') ? '안드로이드 USB'
+    : text.startsWith('usbmuxd') ? '아이폰 USB'
+    : text.includes('블루투스') ? '블루투스'
+    : '연결';
+  const cut = text.indexOf(': ');
+  const what = cut < 0 ? text : text.slice(0, cut);
+  const why = cut < 0 ? null : text.slice(cut + 2);
+  return el('div', { class: 'problem-row' },
+    el('span', { class: 'problem-kind' }, kind),
+    el('span', { class: 'problem-text' }, what, why ? el('span', { class: 'sub' }, why) : null));
+}
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -31,7 +56,7 @@ const STATUS = {
   pairing: ['idle', '등록 중'],
 };
 
-// 긴 일련번호는 칸 너비에서 ... 으로 자르고, 마우스를 올리면 전체를 보인다.
+// 긴 기기 ID 는 칸 너비에서 ... 으로 자르고, 마우스를 올리면 전체를 보인다.
 function clip(text) {
   return el('span', { class: 'clip', title: text }, text);
 }
@@ -114,7 +139,10 @@ function render(next) {
   $('device-rows').replaceChildren(...registered, ...fresh);
   $('device-empty').hidden = registered.length + fresh.length > 0;
 
-  $('problems').replaceChildren(...(state.problems || []).map((text) => el('p', { class: 'notice' }, text)));
+  const problems = state.problems || [];
+  $('problems').replaceChildren(...problems.map(problemRow));
+  $('problems-label').hidden = problems.length === 0;
+  $('problems-row').hidden = problems.length === 0;
 
   const notice = $('notice');
   notice.hidden = !state.notice;
