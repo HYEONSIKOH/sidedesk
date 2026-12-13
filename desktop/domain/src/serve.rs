@@ -24,8 +24,9 @@ pub struct Timing {
 impl Default for Timing {
     fn default() -> Self {
         Self {
-            ping: Duration::from_secs(5),
-            silence: Duration::from_secs(15),
+            // 끊김을 10초 안에 알아채려고 3초마다 묻고 9초 동안 아무것도 안 오면 끊는다.
+            ping: Duration::from_secs(3),
+            silence: Duration::from_secs(9),
             answer: Duration::from_secs(60),
         }
     }
@@ -155,7 +156,10 @@ fn run(
                 }
                 session.send(body)?;
                 if big {
+                    // 블루투스로 큰 그림을 보내는 동안은 폰의 답을 읽지 못한다. 그 시간은 침묵으로 치지 않는다.
+                    let began = Instant::now();
                     conn.send(&session.take_output())?;
+                    heard = (heard + began.elapsed()).min(Instant::now());
                 }
             }
         }
@@ -207,6 +211,9 @@ fn run(
                     subscriber = Some(context.hub.join_over(phone.link));
                     let told = session.peer_name().map(str::to_owned);
                     fill_record(context, phone, key, told.as_deref());
+                    if let Some(device) = session.peer_device_id() {
+                        let _ = context.keys.remember_device(key, device);
+                    }
                     let computer_name = context.name.read()?;
                     session.send(Body::Hello(Hello { computer_name }))?;
                     match phone.link {

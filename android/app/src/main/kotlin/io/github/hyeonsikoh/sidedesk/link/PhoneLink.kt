@@ -17,7 +17,13 @@ import java.util.concurrent.Executors
  * 어느 연결이 화면을 쓸지는 [LinkOwner] 가 정한다.
  */
 class PhoneLink(context: Context, private val keys: KeyFiles) : ComputerLink {
-    private val owner = LinkOwner().also { it.apps = appReceiver(context) }
+    private val owner = LinkOwner().also {
+        it.apps = appReceiver(context)
+        // 앱이 읽을 수 있는 기기 고유값. 공장 초기화 전까지 같다(일련번호는 안드로이드 10부터 앱이 못 읽는다).
+        it.deviceId = runCatching {
+            android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+        }.getOrNull().orEmpty()
+    }
     private val bluetooth = BleLink(context, owner, keys)
     override val state = owner.state
     override val bluetoothProblem = bluetooth.problem
@@ -79,10 +85,13 @@ class PhoneLink(context: Context, private val keys: KeyFiles) : ComputerLink {
     override fun reconnect() {
         if (listener == null) return
         owner.reset()
-        bluetooth.stop()
         listener?.close()
         listener = Listener().also { acceptor.execute(it) }
-        bluetooth.start()
+        // 블루투스가 이미 열려 있으면 다시 열지 않는다. 다시 열면 주소가 바뀌어 컴퓨터가 붙던 중이던 것이 끊긴다.
+        if (!bluetooth.isOpen()) {
+            bluetooth.stop()
+            bluetooth.start()
+        }
     }
 
     /** 시작된 상태에서만 다시 연다(앱이 뒤에 있으면 앞으로 올 때 열린다). */
