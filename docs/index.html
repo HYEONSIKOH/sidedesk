@@ -42,6 +42,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .primary:hover { background: var(--blue-hover); }
 .file { margin: 10px 0 0; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; gap: 12px; }
 .file code { font: 12px var(--mono); color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.note { margin: 10px 0 0; color: var(--beta); font-size: 13px; }
 .version { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--beta); border: 1px solid color-mix(in srgb, var(--beta) 45%, transparent); padding: 0 8px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; }
 
@@ -91,6 +92,7 @@ header.top { display: flex; align-items: center; justify-content: space-between;
         <p class="version" id="version">릴리즈를 읽는 중</p>
         <a class="primary" id="get" href="https://github.com/HYEONSIKOH/sidedesk/releases">받기</a>
         <p class="file"><code id="file-name"></code><span id="need"></span></p>
+        <p class="note" id="note" hidden></p>
       </div>
     </div>
     <div class="shot">
@@ -113,6 +115,7 @@ const OS = {
   },
   windows: {
     label: 'Windows', suffix: '-windows-x64.zip', need: '윈도우 10, 11 (64비트)',
+    note: '블루투스 연결은 아직 다듬는 중입니다. 끊기거나 다시 붙는 데 시간이 걸릴 수 있습니다.',
   },
   android: {
     label: 'Android', suffix: '.apk', need: '안드로이드 10 이상',
@@ -150,6 +153,9 @@ function draw(mine) {
   const get = document.getElementById('get');
   get.textContent = `${os.label}용 받기`;
   document.getElementById('need').textContent = os.need;
+  const note = document.getElementById('note');
+  note.hidden = !os.note;
+  note.textContent = os.note || '';
   const asset = fileOf(mine);
   get.href = asset ? asset.browser_download_url : `https://github.com/${REPO}/releases`;
   document.getElementById('file-name').textContent = asset ? `${asset.name}, ${size(asset.size)}` : (release ? '이 판에는 파일이 없습니다' : '');
@@ -174,6 +180,12 @@ function draw(mine) {
     const code = document.createElement('code');
     code.textContent = file ? `${file.name}, ${size(file.size)}` : (release ? '이 판에는 파일이 없습니다' : '');
     tile.append(icon, b, need, link, code);
+    if (other.note) {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent = other.note;
+      tile.append(note);
+    }
     return tile;
   });
   document.getElementById('others').replaceChildren(...rows);
