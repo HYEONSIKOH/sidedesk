@@ -687,12 +687,12 @@ mod tests {
             "옛 앱"
         );
         let mut told = Session::new(Role::Phone, &phone, vec![computer.public], false);
-        told.set_device_id(" 9774d56d682e549c ");
+        told.set_device_id(" device-one ");
         let pair = Pair::new(
             Session::new(Role::Computer, &computer, vec![phone.public], false),
             told,
         );
-        assert_eq!(pair.computer.peer_device_id(), Some("9774d56d682e549c"));
+        assert_eq!(pair.computer.peer_device_id(), Some("device-one"));
         assert_eq!(pair.phone.peer_device_id(), None, "컴퓨터는 보내지 않음");
     }
 

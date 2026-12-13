@@ -1546,10 +1546,9 @@ mod tests {
             snapshot.contains(r#""serial":null"#),
             "폰이 고유값을 알리기 전에는 비워 둠(adb 일련번호를 보이지 않음)"
         );
-        keys.remember_device([1; KEY_LEN], "9774d56d682e549c")
-            .unwrap();
+        keys.remember_device([1; KEY_LEN], "device-one").unwrap();
         assert!(
-            board.snapshot().contains(r#""serial":"9774d56d682e549c""#),
+            board.snapshot().contains(r#""serial":"device-one""#),
             "USB 든 블루투스든 폰이 알린 고유값을 보임"
         );
         let snapshot = board.snapshot();
