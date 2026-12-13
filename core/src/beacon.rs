@@ -32,6 +32,12 @@ pub fn parse_service_data(data: &[u8]) -> Option<(u16, [u8; BEACON_LEN])> {
     Some((psm, mark))
 }
 
+/// GATT 로 주고받는 통로(윈도우처럼 L2CAP 채널을 열 수 없는 컴퓨터용).
+/// 컴퓨터가 폰에게 쓰는 특성(쓰기, 응답 없이 쓰기)
+pub const BLE_DATA_IN: &str = "5d1d5e5c-7a3b-4c1e-9f20-0b1e5d35c004";
+/// 폰이 컴퓨터에게 알리는 특성(알림). 컴퓨터가 알림을 켜면 그 컴퓨터와의 연결이 시작된다.
+pub const BLE_DATA_OUT: &str = "5d1d5e5c-7a3b-4c1e-9f20-0b1e5d35c005";
+
 /// 기종 이름을 싣는 서비스 UUID. 스캔 응답에 따로 싣는다(알림 신호 본문은 PSM 과 지문으로 꽉 찬다).
 pub const BLE_MODEL: &str = "5d1d5e5c-7a3b-4c1e-9f20-0b1e5d35c003";
 /// 스캔 응답 31바이트에서 128비트 UUID 서비스 데이터 머리(18바이트)를 빼고 남는 자리 안

@@ -8,7 +8,11 @@ sidedesk-core = { path = "../../core" }
 sidedesk-domain = { path = "../domain" }
 sidedesk-weather = { path = "../weather" }
 windows = { version = "0.62", features = [
+    "Devices_Bluetooth",
+    "Devices_Bluetooth_Advertisement",
+    "Devices_Bluetooth_GenericAttributeProfile",
     "Foundation",
+    "Foundation_Collections",
     "Media_Control",
     "Storage_Streams",
     "Win32_Graphics_Imaging",
