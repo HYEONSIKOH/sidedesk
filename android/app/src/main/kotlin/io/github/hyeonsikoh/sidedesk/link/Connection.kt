@@ -71,6 +71,7 @@ class Connection(
         PhoneSession(identity.privateKey, identity.publicKey, keys.computers(), allowPairing).use { session ->
             session.setName(android.os.Build.MODEL.orEmpty())
             session.setAppVersion(io.github.hyeonsikoh.sidedesk.BuildConfig.VERSION_NAME)
+            session.setDeviceId(owner.deviceId)
             var heard = System.nanoTime()
             var ready = false
             var computer = ByteArray(0)
@@ -205,6 +206,7 @@ class Connection(
                         if (!handleEvents()) return
                     }
                 } else if (System.nanoTime() - heard > SILENCE_NANOS) {
+                    Log.i(TAG, "$via 컴퓨터가 9초 동안 아무것도 보내지 않아 끊음")
                     return
                 }
             }
@@ -213,7 +215,8 @@ class Connection(
 
     companion object {
         const val TAG = "SideDeskLink"
-        const val SILENCE_NANOS = 15_000_000_000L
+        /** 컴퓨터는 3초마다 묻는다. 9초 동안 아무것도 안 오면 끊어, 끊김을 10초 안에 알아챈다. */
+        const val SILENCE_NANOS = 9_000_000_000L
 
         private fun view(topic: Topic) = when (topic) {
             Topic.Weather -> View.WEATHER

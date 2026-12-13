@@ -56,6 +56,8 @@ class BleLink(
     private var server: BluetoothServerSocket? = null
     private var gatt: BluetoothGattServer? = null
     private var advertising: AdvertiseCallback? = null
+    /** 알림 신호를 다시 낸다. 연결이 잡히면 기기가 신호를 멈추는데, 그러면 다른(또는 다시 켠) 컴퓨터가 폰을 못 찾는다. */
+    @Volatile private var readvertise: (() -> Unit)? = null
     private var watching: BroadcastReceiver? = null
 
     /** Ready 전 접속은 하나만 받는다. */
@@ -74,6 +76,10 @@ class BleLink(
         watchPower()
         open()
     }
+
+    /** 알림 신호와 서버가 열려 있는지 */
+    @Synchronized
+    fun isOpen(): Boolean = running && server != null
 
     @Synchronized
     fun stop() {
@@ -130,6 +136,11 @@ class BleLink(
             .openGattServer(context, object : BluetoothGattServerCallback() {
                 override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
                     Log.i(TAG, "블루투스 연결 상태 $newState")
+                    // 붙을 때 기기가 신호를 멈추고, 연결 중에 새로 낸 신호는 끊긴 뒤 컴퓨터에 안 보이는 일이 있다.
+                    // 붙을 때와 떨어질 때 모두 신호를 새로 낸다.
+                    if (newState == BluetoothGatt.STATE_CONNECTED || newState == BluetoothGatt.STATE_DISCONNECTED) {
+                        readvertise?.invoke()
+                    }
                     if (newState == BluetoothGatt.STATE_DISCONNECTED) {
                         mtus.remove(device.address)
                         gattPipes.remove(device.address)?.end()
@@ -151,6 +162,7 @@ class BleLink(
                 ) {
                     val pipe = gattPipes[device.address]
                     val ok = characteristic.uuid == inUuid && !preparedWrite && offset == 0 && pipe != null
+                    if (!ok) Log.i(TAG, "받지 않은 쓰기 이어쓰기=$preparedWrite 위치=$offset 통로=${pipe != null} 크기=${value?.size}")
                     if (ok && value != null && value.isNotEmpty()) pipe!!.received(value)
                     if (responseNeeded) {
                         val status = if (ok) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_WRITE_NOT_PERMITTED
@@ -225,6 +237,14 @@ class BleLink(
             .addServiceData(ParcelUuid(service), bleServiceData(opened.psm.toUShort(), keys.identity().publicKey))
             .build()
         advertise(advertiser, data, withName = true)
+        readvertise = {
+            synchronized(this) {
+                if (running && this.server != null) {
+                    advertising?.let { old -> runCatching { advertiser.stopAdvertising(old) } }
+                    advertise(advertiser, data, withName = true)
+                }
+            }
+        }
         Thread({ accept(opened) }, "sidedesk-ble-accept").start()
     }
 
@@ -293,6 +313,7 @@ class BleLink(
 
     @Synchronized
     private fun close() {
+        readvertise = null
         gattPipes.values.forEach { it.end() }
         gattPipes.clear()
         mtus.clear()
@@ -433,7 +454,8 @@ class BleLink(
 
         @Suppress("DEPRECATION")
         override fun send(bytes: ByteArray) {
-            val step = (mtu() - 3).coerceAtLeast(20)
+            // 특성 값은 규격상 512바이트까지다. MTU 가 517 이어도 514 로 보내면 받는 쪽이 자른다.
+            val step = (mtu() - 3).coerceIn(20, 512)
             var at = 0
             while (at < bytes.size) {
                 if (!room.tryAcquire(SEND_LIMIT_MILLIS, TimeUnit.MILLISECONDS)) throw java.io.IOException("블루투스 알림이 나가지 않음")
@@ -471,6 +493,7 @@ class BleLink(
         /** 알림 켜기 서술자(Client Characteristic Configuration) */
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val POLL_MILLIS = 250L
-        const val READY_LIMIT_NANOS = 2_000_000_000L
+        /** 연결을 받고 번호 화면이나 연결됨까지 기다리는 시간. 윈도우 GATT 는 처음에 20바이트씩 오가 2초로는 모자란다 */
+        const val READY_LIMIT_NANOS = 10_000_000_000L
     }
 }

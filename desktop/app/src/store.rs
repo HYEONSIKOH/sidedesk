@@ -10,6 +10,8 @@ use sidedesk_domain::{Keys, Paired, PortError};
 
 const IDENTITY: &str = "identity.key";
 const PHONES: &str = "phones.txt";
+/// 키마다 폰이 알린 기기 고유값. 한 줄에 `키16진수<TAB>고유값`
+const DEVICES: &str = "devices.txt";
 const LOCK: &str = "sidedesk.lock";
 
 pub fn folder() -> Result<PathBuf, PortError> {
@@ -148,7 +150,34 @@ impl Keys for FileKeys {
         if phones.len() == before {
             return Ok(());
         }
-        self.write_phones(&phones)
+        self.write_phones(&phones)?;
+        let mut devices = self.read_devices().unwrap_or_default();
+        let before = devices.len();
+        devices.retain(|(saved, _)| *saved != key);
+        if devices.len() != before {
+            let _ = self.write_devices(&devices);
+        }
+        Ok(())
+    }
+
+    fn remember_device(&self, key: [u8; KEY_LEN], device: &str) -> Result<(), PortError> {
+        let _held = self.phones.lock().unwrap_or_else(|lock| lock.into_inner());
+        let device = device.trim();
+        if device.is_empty() || !self.read_phones()?.iter().any(|paired| paired.key == key) {
+            return Ok(());
+        }
+        let mut devices = self.read_devices()?;
+        match devices.iter_mut().find(|(saved, _)| *saved == key) {
+            Some((_, saved)) if saved == device => return Ok(()),
+            Some((_, saved)) => *saved = device.to_owned(),
+            None => devices.push((key, device.to_owned())),
+        }
+        self.write_devices(&devices)
+    }
+
+    fn devices(&self) -> Result<Vec<([u8; KEY_LEN], String)>, PortError> {
+        let _held = self.phones.lock().unwrap_or_else(|lock| lock.into_inner());
+        self.read_devices()
     }
 }
 
@@ -188,10 +217,43 @@ impl FileKeys {
                 )
             })
             .collect();
-        let path = self.folder.join(PHONES);
+        self.write_file(PHONES, &text)
+    }
+
+    fn read_devices(&self) -> Result<Vec<([u8; KEY_LEN], String)>, PortError> {
+        let path = self.folder.join(DEVICES);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(failed(&path, error)),
+        };
+        // 깨진 줄은 건너뛴다. 고유값은 보이기만 하는 값이라 다음 연결 때 다시 적힌다.
+        Ok(text
+            .lines()
+            .filter_map(|line| {
+                let (key, device) = line.split_once('\t')?;
+                Some((decode(key.trim())?, device.trim().to_owned()))
+            })
+            .filter(|(_, device)| !device.is_empty())
+            .collect())
+    }
+
+    fn write_devices(&self, devices: &[([u8; KEY_LEN], String)]) -> Result<(), PortError> {
+        let text: String = devices
+            .iter()
+            .map(|(key, device)| {
+                format!("{}\t{}\n", encode(key), device.replace(['\t', '\n'], " "))
+            })
+            .collect();
+        self.write_file(DEVICES, &text)
+    }
+
+    /// 임시 파일에 다 쓴 뒤 이름을 바꿔, 쓰다 끊겨도 반쪽 파일이 남지 않게 한다.
+    fn write_file(&self, name: &str, text: &str) -> Result<(), PortError> {
+        let path = self.folder.join(name);
         let temporary = self
             .folder
-            .join(format!("{PHONES}.{}.tmp", std::process::id()));
+            .join(format!("{name}.{}.tmp", std::process::id()));
         let _ = fs::remove_file(&temporary);
         let mut file = private_file(&temporary, true).map_err(|error| failed(&temporary, error))?;
         file.write_all(text.as_bytes())
@@ -250,6 +312,25 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn device_ids_are_kept_only_for_registered_phones() {
+        let keys = FileKeys::new(temporary("devices"));
+        keys.remember_device([1; KEY_LEN], "abc").unwrap();
+        assert!(
+            keys.devices().unwrap().is_empty(),
+            "등록 안 된 키는 적지 않음"
+        );
+        keys.trust([1; KEY_LEN], "SM A716S", "ble:1").unwrap();
+        keys.remember_device([1; KEY_LEN], " abc ").unwrap();
+        keys.remember_device([1; KEY_LEN], "def").unwrap();
+        assert_eq!(
+            keys.devices().unwrap(),
+            vec![([1; KEY_LEN], "def".to_owned())]
+        );
+        keys.forget([1; KEY_LEN]).unwrap();
+        assert!(keys.devices().unwrap().is_empty(), "등록을 풀면 같이 지움");
     }
 
     #[test]

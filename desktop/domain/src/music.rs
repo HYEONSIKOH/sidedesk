@@ -170,6 +170,8 @@ struct Outbox {
     volume: Option<Volume>,
     /// 이 연결에 보낸 그림 해시(마지막 8장)
     sent: VecDeque<u64>,
+    /// 작은 판을 먼저 보낸 뒤 이어 보낼 큰 판의 해시(블루투스)
+    upgrade: Option<u64>,
     results: VecDeque<CommandResult>,
 }
 
@@ -181,6 +183,7 @@ impl Default for Outbox {
             art: None,
             volume: None,
             sent: VecDeque::new(),
+            upgrade: None,
             results: VecDeque::new(),
         }
     }
@@ -366,6 +369,25 @@ impl Jukebox {
         Vec<CommandResult>,
     ) {
         let mut inner = self.lock();
+        // 블루투스는 작은 판을 먼저 보내 두고, 다음 차례에 큰 판을 보내 바꿔 끼운다.
+        let big = Self::picture_of(&inner).cloned();
+        let current = inner.track.clone();
+        let Some(out) = inner.out.get_mut(&id) else {
+            return (None, None, None, Vec::new());
+        };
+        if out.art.is_none()
+            && let Some(hash) = out.upgrade.take()
+            && let Some(big) = big.filter(|p| p.hash == hash && !p.jpeg.is_empty())
+        {
+            Self::remember_sent(out, big.hash);
+            out.art = Some(Artwork {
+                hash: big.hash,
+                jpeg: big.jpeg,
+            });
+            if out.track.is_none() {
+                out.track = current;
+            }
+        }
         let Some(out) = inner.out.get_mut(&id) else {
             return (None, None, None, Vec::new());
         };
@@ -387,9 +409,13 @@ impl Jukebox {
         let art = out.art.take();
         let volume = out.volume.take();
         let results = out.results.drain(..).collect();
-        let limit = inner.out.get(&id).map_or(ART_LIMIT, |o| o.limit);
+        let (limit, sent_big) = inner.out.get(&id).map_or((ART_LIMIT, false), |o| {
+            let big = Self::picture_of(&inner).map(|p| p.hash);
+            (o.limit, big.is_some_and(|hash| o.sent.contains(&hash)))
+        });
+        // 큰 판까지 보냈으면 그것을, 아니면 이 연결 상한에 맞는 판을 가리킨다.
         let track_art = Self::picture_of(&inner)
-            .and_then(|p| p.fit(limit))
+            .and_then(|p| if sent_big { Some(p) } else { p.fit(limit) })
             .map_or(0, |p| p.hash);
         let playing = playing.map(|mut n| {
             n.artwork = track_art;
@@ -404,20 +430,32 @@ impl Jukebox {
     }
 
     fn offer_art(out: &mut Outbox, picture: &Picture) {
-        let Some(picture) = picture.fit(out.limit) else {
+        let big = picture;
+        let fitting = picture.fit(out.limit);
+        // 이 연결 상한보다 큰 판은 작은 판(있으면)을 먼저 보낸 뒤 따로 보낸다(곡이 바뀌면 다시 정한다).
+        out.upgrade = (fitting.is_none_or(|p| p.hash != big.hash)
+            && !big.jpeg.is_empty()
+            && big.jpeg.len() <= ART_LIMIT
+            && !out.sent.contains(&big.hash))
+        .then_some(big.hash);
+        let Some(picture) = fitting else {
             return;
         };
         if out.sent.contains(&picture.hash) {
             return;
         }
-        if out.sent.len() >= KEEP_PICTURES {
-            out.sent.pop_front();
-        }
-        out.sent.push_back(picture.hash);
+        Self::remember_sent(out, picture.hash);
         out.art = Some(Artwork {
             hash: picture.hash,
             jpeg: picture.jpeg.clone(),
         });
+    }
+
+    fn remember_sent(out: &mut Outbox, hash: u64) {
+        if out.sent.len() >= KEEP_PICTURES {
+            out.sent.pop_front();
+        }
+        out.sent.push_back(hash);
     }
 
     fn deliver(inner: &mut Inner, subscriber: u64, result: CommandResult) {
@@ -470,6 +508,7 @@ impl Jukebox {
             // 곡이 바뀌면 아직 못 보낸 앞 곡 그림은 버린다.
             if changed_song {
                 out.art = None;
+                out.upgrade = None;
             }
             if !same {
                 out.track = Some(track.clone());
@@ -893,7 +932,7 @@ mod tests {
     }
 
     #[test]
-    fn bluetooth_gets_the_small_picture_or_none() {
+    fn bluetooth_gets_the_small_picture_first_then_the_big_one() {
         let (jukebox, _, _) = jukebox();
         jukebox.join(1, ART_LIMIT);
         jukebox.join(2, BLE_ART_LIMIT);
@@ -912,7 +951,12 @@ mod tests {
         let art = art.unwrap();
         assert_eq!((now.unwrap().artwork, art.hash), (6, 6));
         assert!(art.jpeg.len() <= BLE_ART_LIMIT);
-        // 작은 판이 없고 커서 못 보내면 그림 없음
+        // 다음 차례에 큰 판을 보내고, 곡 정보도 큰 판을 가리킨다.
+        let (now, art, _, _) = jukebox.take(2);
+        assert_eq!((now.unwrap().artwork, art.unwrap().hash), (5, 5));
+        let (now, art, _, _) = jukebox.take(2);
+        assert!(now.is_none() && art.is_none(), "큰 판은 한 번만");
+        // 작은 판이 없으면 큰 판을 바로 보낸다(블루투스 상한보다 커도 그림 상한 안이면)
         jukebox.set_wants(3, true, true);
         let mut inner = jukebox.lock();
         jukebox.publish_track(
@@ -922,8 +966,26 @@ mod tests {
         );
         drop(inner);
         let (now, art, _, _) = jukebox.take(3);
-        assert_eq!(now.unwrap().artwork, 0);
-        assert!(art.is_none());
+        assert_eq!((now.unwrap().artwork, art.unwrap().hash), (7, 7));
+    }
+
+    #[test]
+    fn a_new_song_drops_the_pending_big_picture() {
+        let (jukebox, _, _) = jukebox();
+        jukebox.join(1, BLE_ART_LIMIT);
+        jukebox.set_wants(1, true, true);
+        let mut big = picture(5, 40 * 1024);
+        big.small = Some(Box::new(picture(6, 20 * 1024)));
+        let mut inner = jukebox.lock();
+        jukebox.publish_track(&mut inner, song("a", 0, Duration::ZERO), Some(big));
+        drop(inner);
+        let (_, art, _, _) = jukebox.take(1);
+        assert_eq!(art.unwrap().hash, 6);
+        let mut inner = jukebox.lock();
+        jukebox.publish_track(&mut inner, song("b", 0, Duration::ZERO), None);
+        drop(inner);
+        let (_, art, _, _) = jukebox.take(1);
+        assert!(art.is_none(), "앞 곡의 큰 판은 보내지 않음");
     }
 
     #[test]

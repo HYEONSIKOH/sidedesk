@@ -94,7 +94,8 @@ class MusicViewModel(
                         now = now,
                         art = now?.artwork?.takeIf { hash -> hash != 0L }?.let(arts::get),
                         // 새 상태가 오면 먼저 보인 모양을 버리고 그것을 따른다.
-                        optimistic = if (now != it.now) null else it.optimistic,
+                        // 연타로 아직 가는 중인 재생 명령이 있으면 앞 명령의 상태로 되돌리지 않는다.
+                        optimistic = if (now != it.now && MusicAction.PlayPause !in pending.values) null else it.optimistic,
                     )
                 }
             }

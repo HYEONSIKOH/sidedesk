@@ -29,6 +29,7 @@ enum Core {
                 allowPairing: allowPairing
             )
             session.setName(name: DeviceModel.name)
+            session.setDeviceId(id: DeviceModel.vendorId)
             return BridgeSession(session)
         } catch {
             throw CoreErrors.map(error)

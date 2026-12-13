@@ -2435,6 +2435,7 @@ dependencies = [
  "sidedesk-domain",
  "tao",
  "tray-icon",
+ "windows",
  "wry",
 ]
 

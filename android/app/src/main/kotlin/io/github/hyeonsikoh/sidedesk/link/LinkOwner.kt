@@ -24,6 +24,8 @@ class LinkOwner(
     @Volatile
     var apps: AppReceiver? = null
     @Volatile var lastName: String? = null
+    /** 컴퓨터에 알릴 기기 고유값(ANDROID_ID). 모르면 빈 문자열 */
+    @Volatile var deviceId: String = ""
     val perf = MutableStateFlow<Perf?>(null)
     val processes = MutableStateFlow<Processes?>(null)
     val weather = MutableStateFlow<Weather?>(null)

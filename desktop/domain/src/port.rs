@@ -124,6 +124,14 @@ pub trait Keys: Send + Sync {
     /// 키가 남아 있을 때만 이름과 일련번호를 바꾼다. 해제된 키를 되살리지 않는다.
     fn update(&self, key: [u8; KEY_LEN], name: &str, serial: &str) -> Result<(), PortError>;
     fn forget(&self, key: [u8; KEY_LEN]) -> Result<(), PortError>;
+    /// 폰이 알린 기기 고유값을 적는다. 등록된 키일 때만 적고, 같으면 다시 쓰지 않는다.
+    fn remember_device(&self, _key: [u8; KEY_LEN], _device: &str) -> Result<(), PortError> {
+        Ok(())
+    }
+    /// 키마다 적어 둔 기기 고유값
+    fn devices(&self) -> Result<Vec<([u8; KEY_LEN], String)>, PortError> {
+        Ok(Vec::new())
+    }
 }
 
 /// 사람이 짝 맺기를 누른 폰. 그 폰의 다음 접속은 짝 맺기로 한다.
