@@ -1,4 +1,4 @@
-//! 앨범 그림 줄이기. 운영체제의 WIC 로 풀고, 줄이고, JPEG 로 다시 담는다(맥 image.rs 와 같은 크기와 상한).
+//! 앨범 그림 줄이기. 운영체제의 WIC 로 풀고, 줄이고, JPEG 로 다시 담는다(상한은 맥 image.rs 와 같고, 큰 판은 더 크게 담는다).
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::mem::ManuallyDrop;
@@ -23,7 +23,8 @@ use crate::handle::wide;
 
 /// 받아 줄 원본 크기 상한(맥과 같음)
 pub const SOURCE_LIMIT: usize = 10 * 1024 * 1024;
-const SIDE: u32 = 320;
+/// 큰 판의 긴 변. 폰 화면에서 표지가 깨져 보이지 않게 320 보다 크게 담는다(블루투스는 작은 판 뒤에 따로 보낸다).
+const SIDE: u32 = 512;
 const SMALL_SIDE: u32 = 240;
 /// 이보다 큰 그림은 풀지 않는다(작은 파일이 큰 그림으로 풀려 메모리를 많이 쓰는 것을 막음).
 const MAX_PIXELS_SIDE: u32 = 8192;

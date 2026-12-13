@@ -78,7 +78,11 @@ class MusicViewModelTest {
         assertEquals(1, taps)
         assertTrue(vm.state.value.playing)
         assertEquals(listOf(MusicCommand(100, MusicAction.PlayPause)), link.kills)
+        // 명령 결과가 오기 전(연타 중)에는 앞 상태로 되돌리지 않는다.
         link.nowPlaying.value = song.copy(playing = false, positionMs = 85_000)
+        assertTrue(vm.state.value.playing)
+        link.results.tryEmit(CommandResult(100, true, ""))
+        link.nowPlaying.value = song.copy(playing = false, positionMs = 86_000)
         assertFalse(vm.state.value.playing)
     }
 
