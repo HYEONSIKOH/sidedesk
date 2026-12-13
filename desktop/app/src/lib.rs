@@ -611,12 +611,14 @@ fn window() -> Result<(), String> {
             sidedesk_domain::Source::of(sidedesk_domain::Link::Ble),
             Some("블루투스를 쓰려면 SideDesk.app 으로 실행하세요".to_owned()),
         );
-        // 윈도우에는 BLE L2CAP 채널을 여는 공개 API 가 없다.
+        // 윈도우에는 BLE L2CAP 채널을 여는 공개 API 가 없어 GATT 통로로 붙는다.
         #[cfg(target_os = "windows")]
-        board.link(
-            sidedesk_domain::Source::of(sidedesk_domain::Link::Ble),
-            Some("윈도우에서는 블루투스를 아직 지원하지 않습니다".to_owned()),
-        );
+        {
+            let air = sidedesk_windows::WindowsBleLinks::start();
+            keep_connected(&[&usb, &iphone, &air], context, &AtomicBool::new(false));
+            return;
+        }
+        #[allow(unreachable_code)]
         keep_connected(&[&usb, &iphone], context, &AtomicBool::new(false));
     });
     sidedesk_window::open(board, mode_file, data_folder)

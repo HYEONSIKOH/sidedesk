@@ -1,5 +1,6 @@
 #![cfg(target_os = "windows")]
 
+mod ble;
 mod com;
 mod handle;
 mod http;
@@ -11,6 +12,7 @@ mod process;
 mod secrets;
 mod shortcut;
 
+pub use ble::WindowsBleLinks;
 pub use http::WinGet;
 pub use meter::WindowsMeter;
 pub use music::{WindowsPlayer, WindowsSpeaker};
