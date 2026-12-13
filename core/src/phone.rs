@@ -599,6 +599,18 @@ pub fn ble_service_uuid() -> String {
     crate::BLE_SERVICE.to_owned()
 }
 
+/// GATT 통로: 컴퓨터가 쓰는 특성 UUID
+#[uniffi::export]
+pub fn ble_data_in_uuid() -> String {
+    crate::BLE_DATA_IN.to_owned()
+}
+
+/// GATT 통로: 폰이 알리는 특성 UUID
+#[uniffi::export]
+pub fn ble_data_out_uuid() -> String {
+    crate::BLE_DATA_OUT.to_owned()
+}
+
 /// 스캔 응답에 싣는 기종 이름 서비스 UUID
 #[uniffi::export]
 pub fn ble_model_uuid() -> String {

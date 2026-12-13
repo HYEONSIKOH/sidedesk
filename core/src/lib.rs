@@ -12,8 +12,8 @@ mod phone;
 uniffi::setup_scaffolding!();
 
 pub use beacon::{
-    BEACON_LEN, BLE_MODEL, BLE_SERVICE, MODEL_DATA_MAX, SERVICE_DATA_LEN, beacon, model_data,
-    parse_model_data, parse_service_data, service_data,
+    BEACON_LEN, BLE_DATA_IN, BLE_DATA_OUT, BLE_MODEL, BLE_SERVICE, MODEL_DATA_MAX,
+    SERVICE_DATA_LEN, beacon, model_data, parse_model_data, parse_service_data, service_data,
 };
 pub use ios::{BLE_INFO, IOS_USB_PORT};
 pub use place::{place_tenths, valid_tenths};
