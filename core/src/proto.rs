@@ -100,6 +100,9 @@ pub struct Intro {
     /// 폰 앱 버전(예: 0.1.0). 컴퓨터와 옛 앱은 빈 문자열.
     #[prost(string, tag = "4")]
     pub app_version: String,
+    /// 폰 앱이 읽은 기기 고유값(안드로이드 ANDROID_ID, 아이폰 identifierForVendor). 컴퓨터와 옛 앱은 빈 문자열.
+    #[prost(string, tag = "5")]
+    pub device_id: String,
 }
 
 /// 컴퓨터가 폰에 새 폰 앱을 보내겠다고 알린다. 이어서 AppChunk 로 나눠 보낸다.

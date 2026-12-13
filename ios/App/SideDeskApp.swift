@@ -7,6 +7,10 @@ struct SideDeskApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var world = World()
 
+    init() {
+        DeviceModel.readVendorId()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView(world: world)

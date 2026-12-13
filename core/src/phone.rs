@@ -662,6 +662,11 @@ impl PhoneSession {
         self.lock().set_app_version(&version);
     }
 
+    /// 연결 전에 기기 고유값을 정한다. 컴퓨터 기기 목록에 이 값이 나온다.
+    pub fn set_device_id(&self, id: String) {
+        self.lock().set_device_id(&id);
+    }
+
     /// 받은 만큼과 상태를 알린다. step: 0 더 받음, 1 설치 창 띄움, 2 받지 않음
     pub fn app_ack(&self, received: u64, step: u8, reason: String) -> Result<(), LinkError> {
         let step = match step {

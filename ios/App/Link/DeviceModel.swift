@@ -1,7 +1,16 @@
 import Foundation
+import UIKit
 
 /// 컴퓨터 목록에 보일 기종 이름. iOS 16 부터 기기 이름은 "iPhone" 으로만 읽혀 기종 번호로 찾는다.
 enum DeviceModel {
+    /// 앱 공급자 기준 기기 고유값. 같은 개발자의 앱을 모두 지우기 전까지 같다.
+    /// UIDevice 는 메인 스레드에서만 읽혀서 앱이 시작할 때 한 번 읽어 둔다.
+    nonisolated(unsafe) static var vendorId = ""
+
+    @MainActor static func readVendorId() {
+        vendorId = UIDevice.current.identifierForVendor?.uuidString ?? ""
+    }
+
     static var name: String {
         var info = utsname()
         uname(&info)
